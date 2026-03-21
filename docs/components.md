@@ -14,12 +14,12 @@
 - **Namespace:** metallb-system
 - **Components:** controller (Deployment) + speaker (DaemonSet on all nodes)
 - **Mode:** Layer 2 (ARP-based)
-- **IP pool:** 192.0.2.50–192.0.2.60
+- **IP pool:** 11 IPs (see `infrastructure/metallb/metallb-config.yaml`)
 - **Manifest:** `infrastructure/metallb/metallb-config.yaml`
 
 ### ingress-nginx (Ingress Controller)
 - **Namespace:** ingress-nginx
-- **External IP:** 192.0.2.50 (first IP from MetalLB pool)
+- **External IP:** First IP from MetalLB pool
 - **Ports:** 80 (HTTP) → NodePort 31315, 443 (HTTPS) → NodePort 32663
 - **Purpose:** Routes external traffic to services based on Ingress rules
 

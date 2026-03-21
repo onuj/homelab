@@ -5,7 +5,7 @@ metadata:
   namespace: metallb-system
 spec:
   addresses:
-  - 192.0.2.50-192.0.2.60
+  - X.X.X.50-X.X.X.60  # Replace with your actual LAN IP range
 ---
 apiVersion: metallb.io/v1beta1
 kind: L2Advertisement

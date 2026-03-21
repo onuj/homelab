@@ -6,11 +6,11 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ## 2026-03-21 — DNS Rebinding Issue & Resolution
 
-**Context:** After deploying ArgoCD and its ingress, `argocd.example.com` wasn't resolving from the Pi or local devices despite a Cloudflare wildcard A record existing for `*.example.com → 192.0.2.50`.
+**Context:** After deploying ArgoCD and its ingress, `argocd.example.com` wasn't resolving from the Pi or local devices despite a Cloudflare wildcard A record existing for `*.example.com` pointing to the ingress IP.
 
 ### The Problem
 
-`nslookup argocd.example.com` returned "Can't find" — but `nslookup argocd.example.com 1.1.1.1` (querying Cloudflare directly) resolved correctly to 192.0.2.50. The issue was the **local router** (`192.0.2.1`, ISP router), not Cloudflare.
+`nslookup argocd.example.com` returned "Can't find" — but `nslookup argocd.example.com 1.1.1.1` (querying Cloudflare directly) resolved correctly to the ingress IP. The issue was the **local router** (ISP router), not Cloudflare.
 
 **Root cause: DNS rebinding protection.** Many consumer routers (including ISP's) silently drop DNS responses that contain private/RFC1918 IP addresses (like 192.168.x.x). This is a security feature to prevent malicious websites from using DNS to access devices on your local network. But it also breaks legitimate use cases like ours — an external DNS record intentionally pointing to a local IP.
 
@@ -23,7 +23,7 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 **On Windows Surface (local dev machine):** Added hosts file entries since the Windows machine also goes through the ISP router.
 - Edited `C:\Windows\System32\drivers\etc\hosts`
-- Added: `192.0.2.50 argocd.example.com hello.example.com grafana.example.com prometheus.example.com longhorn.example.com alertmanager.example.com`
+- Added: `<ingress-ip> argocd.example.com hello.example.com grafana.example.com prometheus.example.com longhorn.example.com alertmanager.example.com`
 - Hosts file entries must be updated manually when new subdomains are added.
 
 ### Alternative Solutions Not Yet Pursued
@@ -156,7 +156,7 @@ kubectl apply -n argocd -f <url> --server-side --force-conflicts
 
 **Still needed:**
 - Push repo to GitHub (need SSH or gh CLI auth set up first)
-- Point DNS for argocd.example.com to 192.0.2.50 in Cloudflare
+- Point DNS for argocd.example.com to ingress IP in Cloudflare
 - Once repo is pushed, apply `apps/hello.yaml` so ArgoCD starts managing the hello app
 
 ---

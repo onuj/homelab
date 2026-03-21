@@ -6,14 +6,16 @@
 
 The cluster runs on a **Turing Pi** board with 4 Raspberry Pi compute modules.
 
-| Node | Role | IP | CPU | RAM | OS | Storage |
-|------|------|----|-----|-----|----|---------|
-| tpi-node01 | control-plane | 192.0.2.220 | 4 cores | ~8 GB | Debian 13 (trixie) / DietPi | ~234 GB |
-| tpi-node02 | worker | 192.0.2.219 | 4 cores | ~8 GB | Debian 13 (trixie) / DietPi | ~234 GB |
-| tpi-node03 | worker | 192.0.2.221 | 4 cores | ~8 GB | Debian 13 (trixie) / DietPi | ~234 GB |
-| tpi-node04 | worker | 192.0.2.217 | 4 cores | ~8 GB | Debian 13 (trixie) / DietPi | ~234 GB |
+| Node | Role | CPU | RAM | OS | Storage |
+|------|------|-----|-----|----|---------|
+| tpi-node01 | control-plane | 4 cores | ~8 GB | Debian 13 (trixie) / DietPi | ~234 GB |
+| tpi-node02 | worker | 4 cores | ~8 GB | Debian 13 (trixie) / DietPi | ~234 GB |
+| tpi-node03 | worker | 4 cores | ~8 GB | Debian 13 (trixie) / DietPi | ~234 GB |
+| tpi-node04 | worker | 4 cores | ~8 GB | Debian 13 (trixie) / DietPi | ~234 GB |
 
 **Totals:** 16 CPU cores, ~32 GB RAM, ~936 GB storage
+
+> **Note:** Node IPs and network addresses are kept out of version control. Run `kubectl get nodes -o wide` for live values.
 
 ## Kubernetes
 
@@ -33,7 +35,7 @@ The cluster runs on a **Turing Pi** board with 4 Raspberry Pi compute modules.
 | CNI plugin | Calico |
 | Ingress controller | ingress-nginx |
 | Load balancer | MetalLB (L2 mode) |
-| MetalLB IP pool | 192.0.2.50 – 192.0.2.60 (11 IPs) |
+| MetalLB IP pool | 11 IPs (see `infrastructure/metallb/metallb-config.yaml`) |
 
 ## Domain & TLS
 
@@ -56,5 +58,5 @@ The cluster runs on a **Turing Pi** board with 4 Raspberry Pi compute modules.
 
 ## DNS
 
-- **Provider:** Cloudflare (wildcard A record: `*.example.com → 192.0.2.50`)
-- **Local DNS issue:** The ISP router (`192.0.2.1`) has DNS rebinding protection that blocks DNS responses pointing to private IPs. Pi nodes use Cloudflare DNS (`1.1.1.1`) directly. Local devices (e.g., Windows) need hosts file entries to reach cluster services.
+- **Provider:** Cloudflare (wildcard A record: `*.example.com` → ingress IP)
+- **Local DNS issue:** The router has DNS rebinding protection that blocks DNS responses pointing to private IPs. Pi nodes use Cloudflare DNS (`1.1.1.1`) directly. Local devices (e.g., Windows) need hosts file entries to reach cluster services.

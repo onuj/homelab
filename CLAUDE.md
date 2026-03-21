@@ -23,7 +23,7 @@ GitOps-managed Kubernetes homelab on a 4-node Turing Pi cluster (Raspberry Pi AR
 ## Key Components
 - **ArgoCD** — GitOps continuous delivery
 - **ingress-nginx** — Ingress controller (NOT Traefik)
-- **MetalLB** — L2 load balancer (192.0.2.50–60)
+- **MetalLB** — L2 load balancer (11 IPs, see metallb-config.yaml)
 - **cert-manager** — TLS via Let's Encrypt + Cloudflare DNS-01
 - **Calico** — CNI / network policy
 

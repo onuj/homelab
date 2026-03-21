@@ -6,8 +6,8 @@
 
 1. **Kubernetes cluster** — 4-node kubeadm cluster on Turing Pi (tpi-node01–04)
 2. **Calico CNI** — Pod networking
-3. **MetalLB** — L2 load balancer with IP pool 192.0.2.50–60
-4. **ingress-nginx** — Ingress controller on 192.0.2.50
+3. **MetalLB** — L2 load balancer (11 IPs)
+4. **ingress-nginx** — Ingress controller (first MetalLB IP)
 5. **cert-manager** — TLS automation with Let's Encrypt + Cloudflare DNS
 6. **Hello app** — Test deployment validating the full ingress + TLS pipeline
 7. **ArgoCD** — GitOps controller at argocd.example.com, managing apps from GitHub
