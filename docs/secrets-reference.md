@@ -11,6 +11,8 @@ This document tracks Kubernetes Secrets required by cluster components. **No sec
 | `cloudflare-api-token` | cert-manager (or issuer namespace) | cert-manager ClusterIssuer | Cloudflare API token for DNS-01 challenge |
 | `letsencrypt-cloudflare-key` | cert-manager | cert-manager ClusterIssuer | ACME account private key |
 | `hello-tls` | default | hello Ingress | TLS certificate for hello.example.com (auto-managed by cert-manager) |
+| `argocd-tls` | argocd | ArgoCD Ingress | TLS certificate for argocd.example.com (auto-managed by cert-manager) |
+| `argocd-initial-admin-secret` | argocd | ArgoCD server | Initial admin password (retrieve with kubectl, change after first login) |
 
 ## Secrets Needed for Future Deployments
 
@@ -25,4 +27,4 @@ This document tracks Kubernetes Secrets required by cluster components. **No sec
 ## Notes
 - TLS secrets (e.g., `hello-tls`) are automatically created and renewed by cert-manager. Do not manually create or edit them.
 - The Cloudflare API token (`cloudflare-api-token`) must have **Zone:DNS:Edit** permissions for example.com.
-- Grafana admin password is set in Helm values (currently "admin") — not stored as a separate Secret by default.
+- Grafana admin password is set in Helm values (default value — must be changed before deployment) — not stored as a separate Secret by default.

@@ -21,4 +21,5 @@ Knowledge base for the example.com Kubernetes cluster running on a 4-node Turing
 - **Cluster IP range:** 192.0.2.217–221 (nodes), 192.0.2.50–60 (MetalLB)
 - **Kubernetes:** v1.32.11 via kubeadm
 - **Ingress:** ingress-nginx on 192.0.2.50
+- **GitOps:** ArgoCD at argocd.example.com (syncs from GitHub)
 - **TLS:** cert-manager + Let's Encrypt + Cloudflare DNS-01

@@ -47,8 +47,14 @@ The cluster runs on a **Turing Pi** board with 4 Raspberry Pi compute modules.
 
 | Service | URL | Status |
 |---------|-----|--------|
+| ArgoCD | https://argocd.example.com | Deployed, TLS active |
 | Hello (test app) | https://hello.example.com | Deployed, TLS active |
 | Grafana | https://grafana.example.com | Not yet deployed |
 | Prometheus | https://prometheus.example.com | Not yet deployed |
 | Alertmanager | https://alertmanager.example.com | Not yet deployed |
 | Longhorn UI | https://longhorn.example.com | Not yet deployed |
+
+## DNS
+
+- **Provider:** Cloudflare (wildcard A record: `*.example.com → 192.0.2.50`)
+- **Local DNS issue:** The ISP router (`192.0.2.1`) has DNS rebinding protection that blocks DNS responses pointing to private IPs. Pi nodes use Cloudflare DNS (`1.1.1.1`) directly. Local devices (e.g., Windows) need hosts file entries to reach cluster services.

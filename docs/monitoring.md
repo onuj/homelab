@@ -4,7 +4,7 @@
 
 ## Current State
 
-No monitoring is deployed. The Helm values file exists at `monitoring/prom-stack-values.yaml` but has not been installed.
+No monitoring is deployed. The Helm values file exists at `infrastructure/monitoring/prom-stack-values.yaml` but has not been installed.
 
 ## Planned: kube-prometheus-stack
 
@@ -12,7 +12,7 @@ The monitoring stack will be deployed via the `kube-prometheus-stack` Helm chart
 
 ### Grafana
 - **URL:** https://grafana.example.com
-- **Admin password:** Currently set to "admin" in values — **must be changed before deployment**
+- **Admin password:** Currently set to a default value in Helm values — **must be changed before deployment**
 - **Storage:** 10 GB PersistentVolume (requires Longhorn or another StorageClass)
 - **Purpose:** Dashboards and visualization
 
@@ -34,13 +34,13 @@ The monitoring stack will be deployed via the `kube-prometheus-stack` Helm chart
 ### Prerequisites Before Deploying
 1. **Longhorn must be deployed first** — the monitoring stack needs PersistentVolumes
 2. Fix ingress annotations — values file references Traefik but cluster uses ingress-nginx
-3. Change Grafana admin password from default "admin"
+3. Change Grafana admin password from default value
 4. Install the Helm chart:
    ```bash
    helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
    helm repo update
    helm install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
-     -f monitoring/prom-stack-values.yaml \
+     -f infrastructure/monitoring/prom-stack-values.yaml \
      -n monitoring --create-namespace
    ```
 

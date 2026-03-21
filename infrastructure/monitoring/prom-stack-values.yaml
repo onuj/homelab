@@ -1,6 +1,6 @@
 # Grafana configuration
 grafana:
-  adminPassword: "admin"  # CHANGE THIS to something secure
+  adminPassword: "CHANGE-ME"  # Replace with a secure password before deploying
   
   ingress:
     enabled: true

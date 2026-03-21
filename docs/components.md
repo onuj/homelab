@@ -15,7 +15,7 @@
 - **Components:** controller (Deployment) + speaker (DaemonSet on all nodes)
 - **Mode:** Layer 2 (ARP-based)
 - **IP pool:** 192.0.2.50–192.0.2.60
-- **Manifest:** `certs/metallb-config.yaml`
+- **Manifest:** `infrastructure/metallb/metallb-config.yaml`
 
 ### ingress-nginx (Ingress Controller)
 - **Namespace:** ingress-nginx
@@ -27,8 +27,17 @@
 - **Namespace:** cert-manager
 - **Components:** cert-manager, cainjector, webhook
 - **ClusterIssuer:** `letsencrypt-prod` (Let's Encrypt production via Cloudflare DNS-01)
-- **Active certificates:** `hello-tls` (for hello.example.com)
-- **Manifests:** `certs/clusterissuer.yaml`, `certs/wildcard-cert.yaml`
+- **Active certificates:** `hello-tls` (for hello.example.com), `argocd-tls` (for argocd.example.com)
+- **Manifests:** `infrastructure/cert-manager/clusterissuer.yaml`, `infrastructure/cert-manager/wildcard-cert.yaml`
+
+### ArgoCD (GitOps)
+- **Namespace:** argocd
+- **Components:** application-controller, repo-server, server, dex-server, redis, applicationset-controller, notifications-controller
+- **Ingress:** argocd.example.com (class: nginx, TLS via cert-manager, SSL passthrough)
+- **Auth:** Admin user, initial password in `argocd-initial-admin-secret`
+- **Repo:** https://github.com/onuj/homelab.git (branch: main)
+- **Manifest:** `infrastructure/argocd/ingress.yaml`
+- **Install method:** `kubectl apply --server-side --force-conflicts` (required for large CRDs)
 
 ### Hello App (Test Deployment)
 - **Namespace:** default
@@ -48,16 +57,16 @@
 
 ### Longhorn (Distributed Storage)
 - **Target namespace:** longhorn-system
-- **Status:** Manifests exist in `longhorn/` but not applied
+- **Status:** Manifests exist in `infrastructure/longhorn/` but not applied
 - **Features planned:**
   - Distributed block storage across nodes
   - Daily backups at 2 AM to MinIO (7-day retention)
   - Web UI at longhorn.example.com
-- **Manifests:** `longhorn/backup-schedule.yaml`, `longhorn/longhorn-ingress.yaml`, etc.
+- **Manifests:** `infrastructure/longhorn/backup-schedule.yaml`, `infrastructure/longhorn/longhorn-ingress.yaml`, etc.
 
 ### kube-prometheus-stack (Monitoring)
 - **Target namespaces:** monitoring (typical)
-- **Status:** Helm values exist in `monitoring/prom-stack-values.yaml` but not deployed
+- **Status:** Helm values exist in `infrastructure/monitoring/prom-stack-values.yaml` but not deployed
 - **Components planned:**
   - **Grafana** — dashboards at grafana.example.com (10 GB storage)
   - **Prometheus** — metrics at prometheus.example.com (50 GB storage, 30-day retention)

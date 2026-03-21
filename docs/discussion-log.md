@@ -4,6 +4,35 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-03-21 — DNS Rebinding Issue & Resolution
+
+**Context:** After deploying ArgoCD and its ingress, `argocd.example.com` wasn't resolving from the Pi or local devices despite a Cloudflare wildcard A record existing for `*.example.com → 192.0.2.50`.
+
+### The Problem
+
+`nslookup argocd.example.com` returned "Can't find" — but `nslookup argocd.example.com 1.1.1.1` (querying Cloudflare directly) resolved correctly to 192.0.2.50. The issue was the **local router** (`192.0.2.1`, ISP router), not Cloudflare.
+
+**Root cause: DNS rebinding protection.** Many consumer routers (including ISP's) silently drop DNS responses that contain private/RFC1918 IP addresses (like 192.168.x.x). This is a security feature to prevent malicious websites from using DNS to access devices on your local network. But it also breaks legitimate use cases like ours — an external DNS record intentionally pointing to a local IP.
+
+### Fix Applied
+
+**On Pi nodes (tpi-node01):** Changed DNS resolver from the router to Cloudflare directly.
+- Updated `/etc/network/interfaces`: uncommented `dns-nameservers` and set to `1.1.1.1 8.8.8.8`
+- Updated `/etc/resolv.conf` to use `1.1.1.1` and `8.8.8.8`
+- **Note:** This only fixes tpi-node01. Other nodes would need the same change, or DNS should be fixed at the router/network level.
+
+**On Windows Surface (local dev machine):** Added hosts file entries since the Windows machine also goes through the ISP router.
+- Edited `C:\Windows\System32\drivers\etc\hosts`
+- Added: `192.0.2.50 argocd.example.com hello.example.com grafana.example.com prometheus.example.com longhorn.example.com alertmanager.example.com`
+- Hosts file entries must be updated manually when new subdomains are added.
+
+### Alternative Solutions Not Yet Pursued
+- **Disable DNS rebinding on router** — ISP routers are locked down, may not be possible
+- **Run local DNS** (Pi-hole or CoreDNS) — best long-term solution, resolves for all devices on the network automatically
+- **Change Windows DNS to Cloudflare** — would fix it globally but changes all DNS behavior on the machine
+
+---
+
 ## 2026-03-21 — Git Auth Setup, GitHub Push & Troubleshooting
 
 **Context:** Needed to authenticate with GitHub to push the restructured repo. Pi had no SSH client, no `gh` CLI, and no git identity configured.
@@ -45,7 +74,7 @@ After successful auth, `gh` tried to upload the SSH public key to GitHub and got
 
 Git refused to commit without an identity. Set at **repo level** (not global):
 - Name: `onuj`
-- Email: `28023998+onuj@users.noreply.github.com` (GitHub noreply — keeps real email private in commit history)
+- Email: GitHub noreply address (keeps real email private in commit history)
 
 ### The Push
 
