@@ -1,0 +1,91 @@
+# Grafana configuration
+grafana:
+  adminPassword: "admin"  # CHANGE THIS to something secure
+  
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-cloudflare
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    hosts:
+      - grafana.example.com
+    tls:
+      - secretName: grafana-tls
+        hosts:
+          - grafana.example.com
+  
+  # Persist Grafana data (dashboards, settings)
+  persistence:
+    enabled: true
+    size: 10Gi
+
+# Prometheus configuration
+prometheus:
+  prometheusSpec:
+    # Retain metrics for 30 days
+    retention: 30d
+    
+    # Storage for Prometheus data
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 50Gi
+    
+    # Resource limits for Raspberry Pi
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+  
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-cloudflare
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    hosts:
+      - prometheus.example.com
+    tls:
+      - secretName: prometheus-tls
+        hosts:
+          - prometheus.example.com
+
+# Alertmanager configuration
+alertmanager:
+  alertmanagerSpec:
+    # Storage for Alertmanager data
+    storage:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+  
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-cloudflare
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    hosts:
+      - alertmanager.example.com
+    tls:
+      - secretName: alertmanager-tls
+        hosts:
+          - alertmanager.example.com
+
+# Disable components you don't need (optional)
+# kubeEtcd:
+#   enabled: false
+# kubeControllerManager:
+#   enabled: false
+# kubeScheduler:
+#   enabled: false

@@ -1,0 +1,37 @@
+# Homelab
+
+## Overview
+GitOps-managed Kubernetes homelab on a 4-node Turing Pi cluster (Raspberry Pi ARM64, DietPi/Debian 13).
+
+## Directory Structure
+- `apps/` — ArgoCD Application manifests + app source manifests
+  - `hello.yaml` — ArgoCD Application definition for hello app
+  - `hello/` — Deployment, Service, Ingress for the hello test app
+- `infrastructure/` — Cluster infrastructure components
+  - `argocd/` — ArgoCD ingress configuration
+  - `cert-manager/` — ClusterIssuer + wildcard cert
+  - `metallb/` — MetalLB IP pool + L2 advertisement
+  - `longhorn/` — Storage (backups, ingress, PVCs, restore) — not yet deployed
+  - `monitoring/` — Prometheus stack Helm values — not yet deployed
+- `docs/` — Knowledge base and discussion log
+
+## GitOps Model
+- ArgoCD manages application deployments from this repo
+- Repo: https://github.com/onuj/homelab.git (branch: main)
+- Nothing should be applied manually — all changes go through Git → ArgoCD sync
+
+## Key Components
+- **ArgoCD** — GitOps continuous delivery
+- **ingress-nginx** — Ingress controller (NOT Traefik)
+- **MetalLB** — L2 load balancer (192.0.2.50–60)
+- **cert-manager** — TLS via Let's Encrypt + Cloudflare DNS-01
+- **Calico** — CNI / network policy
+
+## Domain
+- example.com (wildcard via Cloudflare)
+- ClusterIssuer name in live cluster: `letsencrypt-prod`
+
+## Notes
+- Platform: 4-node Turing Pi, Raspberry Pi ARM64, DietPi
+- Kubernetes v1.32.11 via kubeadm
+- Container runtime: containerd 1.7.24

@@ -1,0 +1,13 @@
+# Secrets - never commit actual secret values
+*.secret.yaml
+*-secret.yaml
+.env
+.env.*
+
+# OS / editor
+.DS_Store
+*.swp
+*.swo
+*~
+.vscode/
+.idea/

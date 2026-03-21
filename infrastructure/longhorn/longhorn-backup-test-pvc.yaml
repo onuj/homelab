@@ -1,0 +1,20 @@
+---
+# Longhorn Backup Test - PVC
+# Creates a 1Gi test volume using Longhorn storage
+# Deploy with: kubectl apply -f longhorn-backup-test-pvc.yaml
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backup-test
+  namespace: default
+  labels:
+    app: longhorn-backup-test
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+

@@ -1,0 +1,40 @@
+---
+# Longhorn UI Ingress with TLS
+# Deploy with: kubectl apply -f longhorn-ingress.yaml
+# Access at: https://longhorn.example.com
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: longhorn-ingress
+  namespace: longhorn-system
+  annotations:
+    # Use Let's Encrypt production issuer for TLS certificate
+    cert-manager.io/cluster-issuer: "letsencrypt-cloudflare"
+    
+    # Traefik-specific annotations
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    
+    # Optional: Add basic auth or other security later if needed
+    # traefik.ingress.kubernetes.io/router.middlewares: longhorn-system-auth@kubernetescrd
+
+spec:
+  ingressClassName: traefik
+  
+  tls:
+  - hosts:
+    - longhorn.example.com
+    secretName: longhorn-tls  # cert-manager will create this secret
+  
+  rules:
+  - host: longhorn.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: longhorn-frontend
+            port:
+              number: 80
