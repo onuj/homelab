@@ -4,6 +4,31 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-03-21 — ArgoCD Deploy Key & First GitOps Sync
+
+**Context:** ArgoCD Application for hello app showed `SYNC STATUS: Unknown` with error: `authentication required: Repository not found`. The HTTPS URL couldn't access the private repo.
+
+### Root Cause
+ArgoCD runs as pods inside the cluster — it doesn't have access to the Pi's SSH keys or `gh` auth. It needs its own credentials. GitHub returns "Repository not found" for both missing and unauthorized repos (security practice — don't reveal repo existence).
+
+### Fix Applied
+1. Generated a dedicated Ed25519 SSH keypair for ArgoCD (`/tmp/argocd-deploy-key`)
+2. Added the public key as a **GitHub deploy key** (read-only, scoped to this repo only)
+3. Created a Kubernetes Secret in the `argocd` namespace containing the private key, labeled with `argocd.argoproj.io/secret-type=repository` so ArgoCD auto-discovers it
+4. Changed the Application's `repoURL` from HTTPS to SSH (`git@github.com:...`)
+5. Deleted temp key files from disk after Secret was created
+
+### Key Concepts
+- **Deploy keys** are SSH keys scoped to a single repo with read-only access (principle of least privilege)
+- ArgoCD discovers repo credentials via Secrets with the label `argocd.argoproj.io/secret-type=repository`
+- The URL in the Application must exactly match the URL in the repo Secret
+- **Sync lifecycle observed:** Unknown → OutOfSync → Synced, Health: Healthy → Progressing → Healthy
+
+### Result
+ArgoCD synced successfully at commit `2badd10b`. The hello app (Deployment, Service, Ingress) is now fully managed by ArgoCD from Git. Any change pushed to `apps/hello/` in the repo will auto-sync to the cluster.
+
+---
+
 ## 2026-03-21 — DNS Rebinding Issue & Resolution
 
 **Context:** After deploying ArgoCD and its ingress, `argocd.example.com` wasn't resolving from the Pi or local devices despite a Cloudflare wildcard A record existing for `*.example.com` pointing to the ingress IP.
