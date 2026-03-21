@@ -1,6 +1,7 @@
 # Secrets - never commit actual secret values
 *.secret.yaml
 *-secret.yaml
+!*-sealed.yaml
 .env
 .env.*
 

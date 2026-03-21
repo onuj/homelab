@@ -39,6 +39,16 @@
 - **Manifest:** `infrastructure/argocd/ingress.yaml`
 - **Install method:** `kubectl apply --server-side --force-conflicts` (required for large CRDs)
 
+### Sealed Secrets (Secret Encryption)
+- **Namespace:** kube-system
+- **Components:** sealed-secrets-controller (Deployment)
+- **CLI:** `kubeseal` v0.36.1
+- **Purpose:** Encrypts Kubernetes Secrets so they can be safely committed to Git. Only the in-cluster controller can decrypt.
+- **Sealing key backup:** `/home/dietpi/backups/sealed-secrets-key.yaml` + Windows Surface
+- **Active SealedSecrets:**
+  - `repo-homelab` (argocd namespace) — ArgoCD deploy key
+  - `cloudflare-api-token-secret` (cert-manager namespace) — Cloudflare API token
+
 ### Hello App (Test Deployment)
 - **Namespace:** default
 - **Image:** nginx:alpine

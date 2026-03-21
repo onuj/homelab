@@ -4,6 +4,35 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-03-21 — Sealed Secrets Setup
+
+**Context:** The ArgoCD repo secret contained a plaintext SSH private key in a Kubernetes Secret. Kubernetes Secrets are base64-encoded (not encrypted) and anyone with RBAC access can decode them. Need to encrypt secrets so they're safe to commit to Git.
+
+### What Was Done
+1. Installed Sealed Secrets controller in `kube-system` namespace
+2. Installed `kubeseal` CLI v0.36.1 for ARM64
+3. Backed up the sealing key to `/home/dietpi/backups/sealed-secrets-key.yaml` (also needs to be copied to Windows Surface for disaster recovery)
+4. Converted ArgoCD repo secret to a SealedSecret (encrypted, safe for Git)
+5. Converted Cloudflare API token secret to a SealedSecret
+6. Deleted the plaintext ArgoCD repo secret and replaced with SealedSecret — verified ArgoCD still syncs
+
+### How Sealed Secrets Work
+- The controller generates a public/private keypair on install
+- `kubeseal` encrypts secrets using the **public** key — anyone can encrypt
+- Only the controller's **private** key (in-cluster) can decrypt
+- The encrypted `SealedSecret` CRD is safe to commit to Git
+- The controller watches for SealedSecrets and decrypts them into regular Kubernetes Secrets
+
+### Critical: Sealing Key Backup
+If the sealing key is lost (cluster destroyed, etcd corrupted), all SealedSecrets become permanently undecryptable. Backups stored at:
+1. `/home/dietpi/backups/sealed-secrets-key.yaml` (Pi filesystem)
+2. Windows Surface (user to copy via SCP)
+
+### kubeseal CLI Issue
+Initial download attempt used a hardcoded version (`0.29.0`) in the URL which didn't exist. The `latest` redirect in GitHub doesn't work as expected for specific asset filenames. Fixed by querying the GitHub API for the actual latest release version (`v0.36.1`) and constructing the correct download URL.
+
+---
+
 ## 2026-03-21 — ArgoCD Deploy Key & First GitOps Sync
 
 **Context:** ArgoCD Application for hello app showed `SYNC STATUS: Unknown` with error: `authentication required: Repository not found`. The HTTPS URL couldn't access the private repo.
