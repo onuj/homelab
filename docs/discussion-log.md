@@ -4,6 +4,65 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-03-21 — Git Auth Setup, GitHub Push & Troubleshooting
+
+**Context:** Needed to authenticate with GitHub to push the restructured repo. Pi had no SSH client, no `gh` CLI, and no git identity configured.
+
+### What Was Installed
+- `openssh-client` — SSH key auth for git push/pull
+- `gh` v2.46.0 — GitHub CLI for API operations (PRs, issues, CI)
+
+### SSH Key Setup
+
+Generated an **Ed25519** keypair (modern standard — shorter, faster, equally secure vs RSA):
+```
+~/.ssh/id_ed25519       # private key (never leaves the Pi)
+~/.ssh/id_ed25519.pub   # public key (added to GitHub manually)
+```
+Created without a passphrase (`-N ""`) for convenience. Tradeoff: anyone with filesystem access can use the key. Acceptable for homelab; in corporate environments use a passphrase + `ssh-agent`.
+
+**Issue: "Host key verification failed"**
+First SSH connection to GitHub failed because the Pi had never connected before. SSH refuses unknown servers to prevent MITM attacks. Fixed by running `ssh-keyscan github.com >> ~/.ssh/known_hosts` to fetch and trust GitHub's public host fingerprints.
+
+Switched git remote from HTTPS (`https://github.com/...`) to SSH (`git@github.com:...`) so git uses the SSH key automatically.
+
+### GitHub CLI Auth
+
+**Issue: No browser available for OAuth flow.** The Pi runs headless (no GUI), so `gh auth login`'s default browser-based OAuth didn't work. Used the token-based alternative instead:
+1. Created a **Fine-grained Personal Access Token** on GitHub (via phone/other device)
+2. Pasted it into `gh auth login` with "Paste an authentication token" option
+
+**Issue: 403 on SSH key upload**
+```
+HTTP 403: Resource not accessible by personal access token
+(https://api.github.com/user/keys?per_page=100)
+```
+After successful auth, `gh` tried to upload the SSH public key to GitHub and got a 403. Initially appeared to be a missing `admin:public_key` scope, but the token was a **Fine-grained PAT, not a Classic token**. Fine-grained tokens don't have the same broad scopes as Classic tokens — they use granular per-resource permissions. The "Git SSH keys" read/write permission would need to be explicitly enabled on the token for this to work. **Impact: none** — the SSH key was already added manually, and `gh` auth itself succeeded. Only the optional key upload failed.
+
+**Note:** `gh` stored the token in plaintext at `~/.config/gh/hosts.yml` because DietPi has no system keyring. Warned at login: `Authentication credentials saved in plain text`. Fine for homelab.
+
+### Git Identity
+
+Git refused to commit without an identity. Set at **repo level** (not global):
+- Name: `onuj`
+- Email: `28023998+onuj@users.noreply.github.com` (GitHub noreply — keeps real email private in commit history)
+
+### The Push
+
+Remote had one existing commit. Pulled with `--allow-unrelated-histories` to merge the two unrelated histories (local init + remote init), then committed 25 files (951 lines) and pushed successfully.
+
+### Files Created on Disk
+
+| File | Purpose |
+|------|---------|
+| `~/.ssh/id_ed25519` | Private SSH key |
+| `~/.ssh/id_ed25519.pub` | Public SSH key (registered on GitHub) |
+| `~/.ssh/known_hosts` | Trusted server fingerprints (GitHub) |
+| `~/.config/gh/hosts.yml` | gh CLI token (plaintext, fine-grained PAT) |
+| `.git/config` | Repo-level git identity + SSH remote URL |
+
+---
+
 ## 2026-03-21 — ArgoCD Installed & Repo Restructured for GitOps
 
 **Context:** First step of the professionalization roadmap — setting up GitOps.
