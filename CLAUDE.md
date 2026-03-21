@@ -31,6 +31,12 @@ GitOps-managed Kubernetes homelab on a 4-node Turing Pi cluster (Raspberry Pi AR
 - example.com (wildcard via Cloudflare)
 - ClusterIssuer name in live cluster: `letsencrypt-prod`
 
+## Environment Values
+- Real IPs, emails, and credentials are stored in `.env.local` (gitignored, never committed)
+- `env.example` is the committed template — shows what values are needed with descriptions
+- **IMPORTANT:** When troubleshooting, always read `.env.local` for actual values. When writing docs or manifests for Git, use placeholders only.
+- Before committing, audit for any leaked sensitive values (IPs, emails, tokens, passwords)
+
 ## Notes
 - Platform: 4-node Turing Pi, Raspberry Pi ARM64, DietPi
 - Kubernetes v1.32.11 via kubeadm
