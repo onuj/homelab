@@ -7,10 +7,14 @@ GitOps-managed Kubernetes homelab on a 4-node Turing Pi cluster (Raspberry Pi AR
 - `apps/` — ArgoCD Application manifests + app source manifests
   - `hello.yaml` — ArgoCD Application definition for hello app
   - `hello/` — Deployment, Service, Ingress for the hello test app
+  - `blog.yaml` — ArgoCD Application definition for Ghost blog
+  - `blog/` — Deployment, Service, Ingress, PVC for Ghost blog (internal-only)
+  - `local-path-provisioner.yaml` — ArgoCD Application for storage provisioner
 - `infrastructure/` — Cluster infrastructure components
   - `argocd/` — ArgoCD ingress configuration
   - `cert-manager/` — ClusterIssuer + wildcard cert
   - `metallb/` — MetalLB IP pool + L2 advertisement
+  - `local-path-provisioner/` — Lightweight dynamic PV provisioner (active)
   - `longhorn/` — Storage (backups, ingress, PVCs, restore) — not yet deployed
   - `monitoring/` — Prometheus stack Helm values — not yet deployed
 - `docs/` — Knowledge base and discussion log
@@ -25,6 +29,7 @@ GitOps-managed Kubernetes homelab on a 4-node Turing Pi cluster (Raspberry Pi AR
 - **ingress-nginx** — Ingress controller (NOT Traefik)
 - **MetalLB** — L2 load balancer (11 IPs, see metallb-config.yaml)
 - **cert-manager** — TLS via Let's Encrypt + Cloudflare DNS-01
+- **local-path-provisioner** — Lightweight node-local dynamic storage
 - **Calico** — CNI / network policy
 
 ## Domain
