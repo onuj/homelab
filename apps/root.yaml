@@ -11,6 +11,7 @@ spec:
     path: apps
     directory:
       recurse: false
+      exclude: 'root.yaml'
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
