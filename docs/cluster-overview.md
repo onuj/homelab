@@ -70,7 +70,7 @@ kubectl get certificate -A
 | Service | URL | Cert Ready | Notes |
 |---------|-----|------------|-------|
 | ArgoCD | https://argocd.example.com | True | Healthy |
-| Hello (test app) | https://hello.example.com | **False (IncorrectIssuer)** | See [troubleshooting.md](troubleshooting.md#hello-tls-incorrectissuer) |
+| Hello (test app) | https://hello.example.com | True | Healthy (post commit `9f8b570`) |
 | Blog (Ghost) | https://blog.example.com | True | LAN-only (`whitelist-source-range: 192.0.2.0/24`) |
 | Grafana | https://grafana.example.com | — | Not deployed |
 | Prometheus | https://prometheus.example.com | — | Not deployed |

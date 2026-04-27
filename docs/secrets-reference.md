@@ -22,7 +22,7 @@ kubectl get sealedsecret -A
 | `letsencrypt-prod-account-key` | cert-manager | Opaque | ClusterIssuer `letsencrypt-prod` | ACME account private key (auto-managed by cert-manager) | `kubectl get secret letsencrypt-prod-account-key -n cert-manager` |
 | `argocd-tls` | argocd | kubernetes.io/tls | argocd-server-ingress | TLS for argocd.example.com (auto-managed) | `kubectl get secret argocd-tls -n argocd` |
 | `blog-tls` | blog | kubernetes.io/tls | blog Ingress | TLS for blog.example.com (auto-managed) | `kubectl get secret blog-tls -n blog` |
-| `hello-tls` | default | kubernetes.io/tls | hello Ingress | TLS for hello.example.com — **renewal currently failing**, see [troubleshooting.md](troubleshooting.md#hello-tls-incorrectissuer) |
+| `hello-tls` | default | kubernetes.io/tls | hello Ingress | TLS for hello.example.com (auto-managed; was failing pre-2026-04-27, fixed in commit `9f8b570`) |
 | `argocd-initial-admin-secret` | argocd | Opaque | argocd-server | Initial admin password — change after first login | `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d; echo` |
 | `repo-homelab` | argocd | Opaque (label `argocd.argoproj.io/secret-type=repository`) | ArgoCD repo creds | SSH deploy key for the homelab repo | `kubectl get secret repo-homelab -n argocd` |
 | `argocd-secret` | argocd | Opaque | argocd-server | Server signing keys (auto-managed) | `kubectl get secret argocd-secret -n argocd` |

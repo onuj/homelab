@@ -30,11 +30,13 @@ kubectl get sealedsecret -A
 
 These exist *now* and should be addressed before deploying new things:
 
-- [ ] **`hello-tls` certificate is not Ready** — `apps/hello/ingress.yaml` references `letsencrypt-cloudflare` but the live ClusterIssuer is `letsencrypt-prod`. Fix: change the annotation, commit, let ArgoCD reconcile. See [troubleshooting.md](troubleshooting.md#hello-tls-incorrectissuer).
-- [ ] **`argocd-repo-server` pod is in `Unknown` state** — `copyutil` init container has been crash-looping for 6+ days (`/bin/ln: Already exists`). Result: every Application shows `Sync Status: Unknown`. Fix: delete the broken pod so the Deployment recreates it. See [troubleshooting.md](troubleshooting.md#argocd-repo-server-stuck).
 - [ ] **`infrastructure/cert-manager/clusterissuer.yaml` has placeholder email and wrong name** — manifest does not match the live `letsencrypt-prod`. Fix the manifest (or delete it from Git if the live issuer was created out-of-band) so that GitOps reconciliation reflects reality.
 - [ ] **Sealing key backup is stale** — controller has rotated. `/home/dietpi/backups/sealed-secrets-key.yaml` only contains the older key. Re-export both keys (see [sealed-secrets.md](sealed-secrets.md#backup-and-rotation)).
 - [ ] **`cloudflare-api-token-secret` in Git is a SealedSecret, but the cluster only has the unwrapped `Secret`** — drift. Either apply the SealedSecret (which will produce/replace the Secret) or delete the manifest if the Secret was created out-of-band. See [troubleshooting.md](troubleshooting.md#sealed-secret-drift).
+
+**Resolved 2026-04-27:**
+- ~~`hello-tls` certificate is not Ready~~ — fixed by commit `9f8b570` (issuer annotation `letsencrypt-cloudflare` → `letsencrypt-prod`).
+- ~~`argocd-repo-server` pod stuck in `Unknown`~~ — fixed by deleting the stuck pod; replacement came up clean.
 
 ## What's next (recommended order)
 

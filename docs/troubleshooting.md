@@ -29,10 +29,12 @@ These are real, unfixed today. Verify each with the command shown — do not jus
 
 | Issue | Symptom | Verify | Fix link |
 |-------|---------|--------|----------|
-| `hello-tls` cert not Ready | `kubectl get certificate -A` shows `READY=False` for `default/hello-tls` | `kubectl describe certificate hello-tls -n default \| grep -A2 Conditions` | [#hello-tls-incorrectissuer](#hello-tls-incorrectissuer) |
-| ArgoCD apps `Sync Status: Unknown` | `kubectl get applications -n argocd` all `Unknown` | `kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-repo-server` shows `Unknown` status | [#argocd-repo-server-stuck](#argocd-repo-server-stuck) |
 | `cloudflare-api-token-secret` SealedSecret missing in cluster | `kubectl get sealedsecret -A` does not list it | `kubectl get sealedsecret -n cert-manager` returns nothing | [#sealed-secret-drift](#sealed-secret-drift) |
 | Sealing-key backup is stale | Cluster has 2 sealing keys, backup file has 1 | `kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key` shows ≥2; check backup file count | [sealed-secrets.md#backup-and-rotation](sealed-secrets.md#backup-and-rotation) |
+
+**Recently resolved (2026-04-27):**
+- ~~`hello-tls` cert not Ready~~ — fixed by commit `9f8b570` (issuer annotation `letsencrypt-cloudflare` → `letsencrypt-prod`). Verify: `kubectl get certificate hello-tls -n default` → `READY=True`.
+- ~~ArgoCD apps `Sync Status: Unknown`~~ — fixed by deleting the stuck `argocd-repo-server` pod. Verify: `kubectl get applications -n argocd` → all `Synced`.
 
 ---
 
@@ -109,7 +111,7 @@ kubectl logs -n argocd deploy/argocd-application-controller --tail=100   # state
 ## Past incidents
 
 ### hello-tls IncorrectIssuer
-**First seen:** 2026-04-27 (during doc audit). Status: **open.**
+**First seen:** 2026-04-27 (during doc audit). **Resolved 2026-04-27** (commit `9f8b570`).
 
 **Symptom**
 ```bash
@@ -153,7 +155,7 @@ letsencrypt-prod   True    80d
 ---
 
 ### ArgoCD repo-server stuck
-**First seen:** 2026-04-20 (latest restart visible in pod RESTARTS counter). Status: **open.**
+**First seen:** 2026-04-20. **Resolved 2026-04-27** (deleted stuck pod; replacement came up clean).
 
 **Symptom**
 ```bash
@@ -202,6 +204,13 @@ kubectl get applications -n argocd
 If the same `copyutil` error returns immediately, dump the pod spec — Bitnami/Argo upgrades occasionally change the init container args, and a stale Deployment can fight a new ConfigMap:
 ```bash
 kubectl get deploy argocd-repo-server -n argocd -o yaml | grep -A20 initContainers
+```
+
+**Bonus (observed during 2026-04-27 recovery):** even after the new pod is Running, individual `Application` objects may still show `Sync Status: Unknown` for a few minutes because their `status.conditions` are cached. Force a re-evaluation:
+```bash
+for app in $(kubectl get application -n argocd -o name); do
+  kubectl annotate $app -n argocd argocd.argoproj.io/refresh=hard --overwrite
+done
 ```
 
 ---

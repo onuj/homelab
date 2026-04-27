@@ -58,12 +58,12 @@ kubectl get applications -n argocd
   kubectl get clusterissuer
   kubectl get certificate -A
   ```
-- **Active certs (per `kubectl get certificate -A` on 2026-04-27):**
+- **Active certs (per `kubectl get certificate -A` on 2026-04-27, post-fix):**
   | Namespace | Name | Ready | Issuer used |
   |-----------|------|-------|-------------|
   | argocd | argocd-tls | True | letsencrypt-prod |
   | blog | blog-tls | True | letsencrypt-prod |
-  | default | hello-tls | **False** | letsencrypt-cloudflare *(missing)* |
+  | default | hello-tls | True | letsencrypt-prod |
 
 ### ArgoCD (GitOps)
 - **Namespace:** argocd
@@ -127,7 +127,7 @@ kubectl get applications -n argocd
 - **Image:** `nginx:alpine`
 - **Replicas:** 1
 - **Ingress:** hello.example.com
-- **Status (2026-04-27):** Pod is Running, but the certificate `hello-tls` is **not Ready** because it references the missing `letsencrypt-cloudflare` ClusterIssuer. See [troubleshooting.md](troubleshooting.md#hello-tls-incorrectissuer).
+- **Status (2026-04-27, post-fix):** Pod is Running; certificate `hello-tls` is Ready and issued by `letsencrypt-prod`. The earlier `IncorrectIssuer` failure was resolved in commit `9f8b570`.
 
 ### Blog (Ghost)
 - **Namespace:** blog
@@ -176,7 +176,7 @@ Each row links to a verification command and to the troubleshooting playbook ent
 | # | Item | Repo says | Live cluster has | Verify |
 |---|------|-----------|------------------|--------|
 | 1 | ClusterIssuer name | `letsencrypt-cloudflare` (in `infrastructure/cert-manager/clusterissuer.yaml`) | `letsencrypt-prod` | `kubectl get clusterissuer; grep name infrastructure/cert-manager/clusterissuer.yaml` |
-| 2 | Hello ingress issuer ref | `letsencrypt-cloudflare` (in `apps/hello/ingress.yaml`) | Cert blocked with `IncorrectIssuer` | `kubectl describe certificate hello-tls -n default \| grep -A2 Conditions` |
+| 2 | ~~Hello ingress issuer ref~~ | ~~`letsencrypt-cloudflare`~~ → `letsencrypt-prod` (commit `9f8b570`) | Cert now Ready=True | `kubectl get certificate hello-tls -n default` |
 | 3 | ACME email in clusterissuer manifest | `your-email@example.com` placeholder | Real email used by live `letsencrypt-prod` | `grep email infrastructure/cert-manager/clusterissuer.yaml` |
 | 4 | Wildcard cert | `wildcard-example-cert` manifest exists | Not created; per-service certs only | `kubectl get certificate -n cert-manager` |
 | 5 | Cloudflare token sealed manifest | Present at `infrastructure/cert-manager/cloudflare-api-token-sealed.yaml` | Only the unwrapped `Secret` exists; no `SealedSecret` resource | `kubectl get sealedsecret -A` |

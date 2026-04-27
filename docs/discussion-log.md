@@ -4,6 +4,60 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-04-27 — Fixed hello-tls IncorrectIssuer and recovered argocd-repo-server
+
+**Context:** Acted on issues #1 and #2 from the audit earlier the same day.
+
+### Sequence and evidence
+
+1. Edited `apps/hello/ingress.yaml`: annotation `cert-manager.io/cluster-issuer` from `letsencrypt-cloudflare` → `letsencrypt-prod`. Committed (`9f8b570`) and pushed to `origin/main`.
+2. Deleted the stuck repo-server pod:
+   ```bash
+   $ kubectl delete pod -n argocd -l app.kubernetes.io/name=argocd-repo-server
+   pod "argocd-repo-server-95686c97b-8gmkt" deleted
+   ```
+   Replacement came up clean (0 restarts):
+   ```bash
+   $ kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-repo-server
+   NAME                                 READY   STATUS    RESTARTS   AGE
+   argocd-repo-server-95686c97b-9cbmh   1/1     Running   0          23s
+   ```
+3. The hello Application's `automated.selfHeal=true` immediately picked up the new commit. The other apps still showed cached `Unknown` conditions, so I issued a hard refresh:
+   ```bash
+   for app in $(kubectl get application -n argocd -o name); do
+     kubectl annotate $app -n argocd argocd.argoproj.io/refresh=hard --overwrite
+   done
+   ```
+4. cert-manager observed the updated `Ingress.spec.tls[0].secretName` reference and reconciled the existing `Certificate` (`Observed Generation: 3`) without needing a manual delete — saved a renewal cycle.
+
+### Final verified state
+
+```bash
+$ kubectl get applications -n argocd
+NAME                     SYNC STATUS   HEALTH STATUS
+blog                     Synced        Healthy
+hello                    Synced        Healthy
+local-path-provisioner   Synced        Healthy
+root                     Synced        Healthy
+
+$ kubectl get certificate -A
+NAMESPACE   NAME         READY   SECRET       AGE
+argocd      argocd-tls   True    argocd-tls   36d
+blog        blog-tls     True    blog-tls     20d
+default     hello-tls    True    hello-tls    80d
+
+$ curl -sI --resolve hello.example.com:443:<ingress-ip> https://hello.example.com | head -1
+HTTP/2 200
+```
+
+### Lessons
+
+- **`selfHeal: true` made the rollout zero-touch** once Git was correct. After repo-server came back, hello reconciled within seconds.
+- **`Application.status.conditions` is cached** — `argocd.argoproj.io/refresh=hard` is the only reliable way to clear stale `ComparisonError` conditions, regardless of what the live cluster looks like.
+- **cert-manager auto-recovered without a manual cert delete.** When the source `Ingress` annotation changed, cert-manager updated the `Certificate` in place — the doc's recommendation to "delete the cert" turned out to be unnecessary in this scenario. Updated [troubleshooting.md](troubleshooting.md#hello-tls-incorrectissuer) accordingly.
+
+---
+
 ## 2026-04-27 — Doc audit + evidence-based refresh
 
 **Context:** Refined every doc so claims are anchored to `kubectl` commands, not assumptions. Added a Troubleshooting Playbook and a Sealed Secrets how-to. Audited live cluster state against the repo and logged the discrepancies as open issues.
