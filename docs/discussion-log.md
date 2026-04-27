@@ -4,6 +4,48 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-04-27 — Doc audit + evidence-based refresh
+
+**Context:** Refined every doc so claims are anchored to `kubectl` commands, not assumptions. Added a Troubleshooting Playbook and a Sealed Secrets how-to. Audited live cluster state against the repo and logged the discrepancies as open issues.
+
+**Live cluster snapshot taken (commands and key output):**
+```bash
+kubectl get nodes -o wide                          # 4 nodes, all Ready, v1.32.11
+kubectl get pods -A                                # 1 unhealthy: argocd-repo-server-95686c97b-8gmkt (Unknown)
+kubectl get applications -n argocd                 # blog/hello/local-path-provisioner/root all Sync=Unknown
+kubectl get certificate -A                         # default/hello-tls Ready=False (IncorrectIssuer)
+kubectl get clusterissuer                          # only letsencrypt-prod
+kubectl get sealedsecret -A                        # only argocd/repo-homelab
+kubectl get storageclass                           # local-path (default), no longhorn
+kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key  # 2 keys (rotation)
+```
+
+**Open issues recorded (all in [troubleshooting.md](troubleshooting.md)):**
+1. `default/hello-tls` certificate is failing — `apps/hello/ingress.yaml` references the non-existent ClusterIssuer `letsencrypt-cloudflare`. Fix: rename annotation to `letsencrypt-prod`.
+2. `argocd-repo-server` pod stuck in `Unknown` for 6+ days — `copyutil` init container loops on `/bin/ln: Already exists`. This is why every Application shows `Sync Status: Unknown`. Fix: delete the pod so the Deployment recreates it.
+3. `cloudflare-api-token-secret` SealedSecret manifest exists in Git but no `SealedSecret` resource exists in the cluster — only the unwrapped `Secret` does. Fix: delete the plain Secret and apply the manifest, or remove the manifest from Git.
+4. Sealing-key backup at `/home/dietpi/backups/sealed-secrets-key.yaml` is stale — controller now has 2 keys; backup has 1. Fix: re-export with the label selector and copy off-cluster.
+5. `infrastructure/cert-manager/clusterissuer.yaml` has placeholder email `your-email@example.com` and the wrong issuer name. Fix: rename to `letsencrypt-prod` and substitute `ACME_EMAIL` from `.env.local`.
+6. `infrastructure/cert-manager/wildcard-cert.yaml` and Longhorn/monitoring manifests still reference `letsencrypt-cloudflare` / `traefik` from the pre-GitOps era.
+
+**Docs added:**
+- `docs/troubleshooting.md` — open issues, generic diagnostic procedure, every past incident with the command-output evidence that diagnosed it, plus a template for new entries.
+- `docs/sealed-secrets.md` — concepts, trust model, pros/cons, comparison vs SOPS/Vault/External Secrets, every operational task (seal/update/rotate/restore) with verification commands.
+
+**Docs rewritten (every claim now has a verify command):**
+- `docs/README.md` — index updated with new docs, doc principle stated up front.
+- `docs/cluster-overview.md` — hardware, version, network table, endpoints, all anchored to `kubectl`.
+- `docs/components.md` — per-component verify commands, accurate active SealedSecrets, repo-vs-cluster discrepancy table linking to troubleshooting.
+- `docs/networking.md` — verify commands for each step of the traffic-flow diagram and the TLS pipeline.
+- `docs/storage.md` — actual current state (`local-path` default), Longhorn migration plan with prereq verifications.
+- `docs/monitoring.md` — install command, prereq checks (incl. metrics-server absence), validation steps.
+- `docs/secrets-reference.md` — accurate inventory with verify commands; SealedSecret drift flagged.
+- `docs/deployment-order.md` — current open issues called out before next-step list.
+
+**No live cluster changes were made during this audit** — read-only `kubectl get`/`describe` and file-only doc edits.
+
+---
+
 ## 2026-03-21 — Sealed Secrets Setup
 
 **Context:** The ArgoCD repo secret contained a plaintext SSH private key in a Kubernetes Secret. Kubernetes Secrets are base64-encoded (not encrypted) and anyone with RBAC access can decode them. Need to encrypt secrets so they're safe to commit to Git.
