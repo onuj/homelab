@@ -6,7 +6,7 @@ metadata:
 spec:
   secretName: wildcard-example-tls
   issuerRef:
-    name: letsencrypt-cloudflare
+    name: letsencrypt-prod
     kind: ClusterIssuer
   dnsNames:
   - "*.example.com"

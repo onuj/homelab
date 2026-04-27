@@ -1,13 +1,23 @@
+# Apply with envsubst:
+#   set -a && source .env.local && set +a
+#   envsubst < infrastructure/cert-manager/clusterissuer.yaml | kubectl apply -f -
+#
+# Required env vars (see env.example):
+#   ACME_EMAIL — Let's Encrypt registration email
+#
+# The Cloudflare API token referenced below must already exist as a Secret
+# in the cert-manager namespace; that Secret is managed by the SealedSecret
+# in infrastructure/cert-manager/cloudflare-api-token-sealed.yaml.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
-  name: letsencrypt-cloudflare
+  name: letsencrypt-prod
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
-    email: your-email@example.com  # Replace with your ACME registration email
+    email: ${ACME_EMAIL}
     privateKeySecretRef:
-      name: letsencrypt-cloudflare-key
+      name: letsencrypt-prod-account-key
     solvers:
     - dns01:
         cloudflare:
