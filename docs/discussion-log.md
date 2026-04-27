@@ -4,6 +4,102 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-04-27 — Closed remaining audit issues (sealing key backup, sealed-secret drift, clusterissuer manifest)
+
+Continuing the same-day audit cleanup. Resolved the three lower-urgency items left after the hello-tls / repo-server recovery.
+
+### 1. Sealing-key backup re-exported
+
+Old backup `/home/dietpi/backups/sealed-secrets-key.yaml` (Mar 21) only held the original `sealed-secrets-keys9b8s`. Controller has rotated; new active key is `sealed-secrets-key7xlg7` (~6d old).
+
+```bash
+$ kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key
+NAME                      TYPE                DATA   AGE
+sealed-secrets-key7xlg7   kubernetes.io/tls   2      6d5h
+sealed-secrets-keys9b8s   kubernetes.io/tls   2      36d
+
+$ kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml \
+  > ~/backups/sealed-secrets-keys-$(date +%Y%m%d).yaml
+$ chmod 600 ~/backups/sealed-secrets-keys-20260427.yaml
+```
+
+Round-trip validation (parse the file, decode each `tls.key`, run `openssl rsa -check -noout`):
+- `sealed-secrets-key7xlg7`: `RSA key ok`
+- `sealed-secrets-keys9b8s`: `RSA key ok`
+
+Also locked down the older backup file (was 644, now 600).
+
+**User action still needed:** copy `sealed-secrets-keys-20260427.yaml` to the Surface and to encrypted external storage. Pi-only backup is not disaster recovery.
+
+### 2. cloudflare-api-token-secret drift resolved (commit 814bad5)
+
+Approach: re-seal from the live value (rather than blindly applying the older Git manifest, whose ciphertext might be stale). This binds the new SealedSecret to the current active sealing key and proves end-to-end that the unwrapped Secret matches Git.
+
+```bash
+# Saved a sha256 hash of the live token (cf71938...).
+# Piped the live value through kubectl create | kubeseal in one shot — token never on disk.
+# First apply: controller refused with "Resource ... already exists and is not managed by SealedSecret".
+# Discovered the footgun: managed: "true" annotation goes on the EXISTING SECRET, not the SealedSecret CR.
+
+$ kubectl annotate secret cloudflare-api-token-secret -n cert-manager \
+    sealedsecrets.bitnami.com/managed=true --overwrite
+$ kubectl delete sealedsecret cloudflare-api-token-secret -n cert-manager
+$ kubectl apply -f /tmp/cloudflare-api-token-sealed.yaml.new
+
+# Verified after:
+$ kubectl get sealedsecret cloudflare-api-token-secret -n cert-manager \
+    -o jsonpath='{.status.conditions[0].type}={.status.conditions[0].status}'
+Synced=True
+$ kubectl get secret cloudflare-api-token-secret -n cert-manager \
+    -o jsonpath='{.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}'
+SealedSecret/cloudflare-api-token-secret
+# Token sha256 unchanged: cf71938... → cert-manager keeps working.
+```
+
+Updated [troubleshooting.md](troubleshooting.md#sealed-secret-drift) to use the safer re-seal-from-live recipe and call out the annotation footgun.
+
+### 3. cert-manager manifests reconciled to live (commit de50e53)
+
+`infrastructure/cert-manager/clusterissuer.yaml`:
+- Renamed `letsencrypt-cloudflare` → `letsencrypt-prod` (matches the only live ClusterIssuer).
+- `privateKeySecretRef.name` → `letsencrypt-prod-account-key` (matches live).
+- Email field switched from placeholder `your-email@example.com` to `${ACME_EMAIL}` so the manifest is appliable via `envsubst < clusterissuer.yaml | kubectl apply -f -` without leaking the address.
+- Header comment documents the apply pattern.
+
+`infrastructure/cert-manager/wildcard-cert.yaml`: `issuerRef.name` updated to `letsencrypt-prod` for consistency (this manifest is still not applied; reference only).
+
+Verified the rendered template (using a `sed` substitution since `envsubst` isn't installed on the Pi) matches every field in the live `ClusterIssuer letsencrypt-prod` spec — only diffs were YAML field ordering and `kubectl.kubernetes.io/last-applied-configuration`.
+
+### Final cluster snapshot
+
+```bash
+$ kubectl get applications -n argocd
+NAME                     SYNC STATUS   HEALTH STATUS
+blog                     Synced        Healthy
+hello                    Synced        Healthy
+local-path-provisioner   Synced        Healthy
+root                     Synced        Healthy
+
+$ kubectl get certificate -A
+NAMESPACE   NAME         READY   SECRET       AGE
+argocd      argocd-tls   True    argocd-tls   36d
+blog        blog-tls     True    blog-tls     20d
+default     hello-tls    True    hello-tls    80d
+
+$ kubectl get sealedsecret -A
+NAMESPACE      NAME                          AGE
+argocd         repo-homelab                  36d
+cert-manager   cloudflare-api-token-secret   <fresh>
+```
+
+### Lessons captured back in docs
+
+- The `sealedsecrets.bitnami.com/managed: "true"` annotation lives on the **existing Secret**, not the SealedSecret CR. The controller silently retries 5× then gives up if the annotation is misplaced. Now in [sealed-secrets.md](sealed-secrets.md) common pitfalls and in the troubleshooting recipe.
+- `envsubst` (from the `gettext-base` package) isn't installed on the Pi — needs `apt install gettext-base` if the user wants the `clusterissuer.yaml` template recipe to work. Otherwise a `sed` one-liner does the same job.
+- `.env.local` line 28 (`ROUTER_NOTE=ISP router, ...`) has an unquoted comma that breaks `set -a; source .env.local`. Cosmetic; would be one to clean up if the user starts using envsubst more.
+
+---
+
 ## 2026-04-27 — Fixed hello-tls IncorrectIssuer and recovered argocd-repo-server
 
 **Context:** Acted on issues #1 and #2 from the audit earlier the same day.

@@ -104,8 +104,8 @@ kubectl get applications -n argocd
   | Namespace | Name | Repo path | In cluster? |
   |-----------|------|-----------|-------------|
   | argocd | repo-homelab | `infrastructure/argocd/repo-homelab-sealed.yaml` | Yes (verify `kubectl get sealedsecret -n argocd`) |
-  | cert-manager | cloudflare-api-token-secret | `infrastructure/cert-manager/cloudflare-api-token-sealed.yaml` | **No** SealedSecret resource present; only the unwrapped `Secret` exists. See [troubleshooting.md](troubleshooting.md#sealed-secret-drift). |
-- **Backup of sealing key:** `/home/dietpi/backups/sealed-secrets-key.yaml`. **Warning:** this backup pre-dates the last key rotation. See [sealed-secrets.md](sealed-secrets.md#backup-and-rotation).
+  | cert-manager | cloudflare-api-token-secret | `infrastructure/cert-manager/cloudflare-api-token-sealed.yaml` | Yes — owns the unwrapped `Secret` since 2026-04-27 (commit `814bad5`) |
+- **Backup of sealing keys:** `/home/dietpi/backups/sealed-secrets-keys-20260427.yaml` (chmod 600, contains both rotated keys, validated `RSA key ok`). The user must copy this off-cluster (e.g., to the Surface) for it to count as disaster-recovery-grade. See [sealed-secrets.md](sealed-secrets.md#backup-and-rotation).
 - Full how-to: [sealed-secrets.md](sealed-secrets.md).
 
 ### local-path-provisioner (Storage)
@@ -175,11 +175,11 @@ Each row links to a verification command and to the troubleshooting playbook ent
 
 | # | Item | Repo says | Live cluster has | Verify |
 |---|------|-----------|------------------|--------|
-| 1 | ClusterIssuer name | `letsencrypt-cloudflare` (in `infrastructure/cert-manager/clusterissuer.yaml`) | `letsencrypt-prod` | `kubectl get clusterissuer; grep name infrastructure/cert-manager/clusterissuer.yaml` |
+| 1 | ~~ClusterIssuer name~~ | Now `letsencrypt-prod` (commit `de50e53`); email moved to `${ACME_EMAIL}` template | Matches | `grep name infrastructure/cert-manager/clusterissuer.yaml` |
 | 2 | ~~Hello ingress issuer ref~~ | ~~`letsencrypt-cloudflare`~~ → `letsencrypt-prod` (commit `9f8b570`) | Cert now Ready=True | `kubectl get certificate hello-tls -n default` |
-| 3 | ACME email in clusterissuer manifest | `your-email@example.com` placeholder | Real email used by live `letsencrypt-prod` | `grep email infrastructure/cert-manager/clusterissuer.yaml` |
-| 4 | Wildcard cert | `wildcard-example-cert` manifest exists | Not created; per-service certs only | `kubectl get certificate -n cert-manager` |
-| 5 | Cloudflare token sealed manifest | Present at `infrastructure/cert-manager/cloudflare-api-token-sealed.yaml` | Only the unwrapped `Secret` exists; no `SealedSecret` resource | `kubectl get sealedsecret -A` |
+| 3 | ~~ACME email~~ | Templated as `${ACME_EMAIL}` (commit `de50e53`); apply with envsubst from `.env.local` | Real email kept out of Git | `grep email infrastructure/cert-manager/clusterissuer.yaml` |
+| 4 | Wildcard cert | `wildcard-example-cert` manifest exists; issuer ref now `letsencrypt-prod` | Not created; per-service certs only | `kubectl get certificate -n cert-manager` |
+| 5 | ~~Cloudflare token sealed manifest~~ | Re-sealed and adopted on 2026-04-27 (commit `814bad5`); SealedSecret now owns the `Secret` | In sync | `kubectl get sealedsecret -n cert-manager cloudflare-api-token-secret` |
 | 6 | Storage class assumed by Longhorn manifests | `longhorn` | Only `local-path` exists | `kubectl get storageclass` |
 
 These should be resolved before deploying additional workloads. See [deployment-order.md](deployment-order.md) for the recommended sequence.

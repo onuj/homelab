@@ -36,7 +36,7 @@ kubectl get sealedsecret -A
 | SealedSecret | Repo path | Live? |
 |--------------|-----------|-------|
 | `argocd/repo-homelab` | `infrastructure/argocd/repo-homelab-sealed.yaml` | Yes |
-| `cert-manager/cloudflare-api-token-secret` | `infrastructure/cert-manager/cloudflare-api-token-sealed.yaml` | **No** — manifest exists in Git but the SealedSecret resource is not in the cluster (only the unwrapped `Secret` is). See [troubleshooting.md](troubleshooting.md#sealed-secret-drift). |
+| `cert-manager/cloudflare-api-token-secret` | `infrastructure/cert-manager/cloudflare-api-token-sealed.yaml` | Yes (since 2026-04-27, commit `814bad5`); owns the unwrapped `Secret` |
 
 ## Secrets needed for future deployments
 

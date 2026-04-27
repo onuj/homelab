@@ -29,12 +29,14 @@ These are real, unfixed today. Verify each with the command shown — do not jus
 
 | Issue | Symptom | Verify | Fix link |
 |-------|---------|--------|----------|
-| `cloudflare-api-token-secret` SealedSecret missing in cluster | `kubectl get sealedsecret -A` does not list it | `kubectl get sealedsecret -n cert-manager` returns nothing | [#sealed-secret-drift](#sealed-secret-drift) |
-| Sealing-key backup is stale | Cluster has 2 sealing keys, backup file has 1 | `kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key` shows ≥2; check backup file count | [sealed-secrets.md#backup-and-rotation](sealed-secrets.md#backup-and-rotation) |
+_(no open issues — all four from the 2026-04-27 audit have been resolved.)_
 
 **Recently resolved (2026-04-27):**
 - ~~`hello-tls` cert not Ready~~ — fixed by commit `9f8b570` (issuer annotation `letsencrypt-cloudflare` → `letsencrypt-prod`). Verify: `kubectl get certificate hello-tls -n default` → `READY=True`.
 - ~~ArgoCD apps `Sync Status: Unknown`~~ — fixed by deleting the stuck `argocd-repo-server` pod. Verify: `kubectl get applications -n argocd` → all `Synced`.
+- ~~`cloudflare-api-token-secret` SealedSecret missing in cluster~~ — fixed by commit `814bad5`: re-sealed from live value, annotated existing Secret with `sealedsecrets.bitnami.com/managed: "true"`, controller adopted it. Verify: `kubectl get sealedsecret -n cert-manager` lists it; the `Secret` owner is `SealedSecret/cloudflare-api-token-secret`.
+- ~~Sealing-key backup is stale~~ — re-exported all keys to `/home/dietpi/backups/sealed-secrets-keys-20260427.yaml` (chmod 600). Both keys validated as `RSA key ok`. **User still needs to copy off-cluster** to the Surface or external storage.
+- ~~`infrastructure/cert-manager/clusterissuer.yaml` placeholder/wrong name~~ — fixed by commit `de50e53`: renamed to `letsencrypt-prod`, switched email field to `${ACME_EMAIL}` for envsubst, updated `privateKeySecretRef.name`. Wildcard-cert manifest issuer ref updated for consistency.
 
 ---
 
@@ -270,7 +272,7 @@ kubectl get applications -n argocd
 ---
 
 ### Sealed Secret drift
-**First seen:** 2026-04-27. Status: **open.**
+**First seen:** 2026-04-27. **Resolved 2026-04-27** (commit `814bad5`).
 
 **Symptom**
 A SealedSecret manifest is committed to Git, but `kubectl get sealedsecret -A` does not list it. The unwrapped `Secret` may or may not exist.
@@ -296,17 +298,53 @@ infrastructure/cert-manager/cloudflare-api-token-sealed.yaml
 **Root cause**
 The plain Secret was created out-of-band (during initial cert-manager bring-up) and the SealedSecret was generated later but never applied. ArgoCD does not currently include `infrastructure/` paths in any Application, so nothing drives this manifest into the cluster.
 
-**Fix (one of)**
-- **Adopt the SealedSecret as source of truth (recommended):** delete the plain Secret, then apply the SealedSecret. The controller will create a fresh Secret. cert-manager will pick it up automatically.
-  ```bash
-  kubectl delete secret cloudflare-api-token-secret -n cert-manager
-  kubectl apply -f infrastructure/cert-manager/cloudflare-api-token-sealed.yaml
-  kubectl get sealedsecret -n cert-manager        # should now list it
-  kubectl get secret -n cert-manager cloudflare-api-token-secret   # recreated by controller
-  ```
-- **Or:** delete the SealedSecret manifest from Git if you've decided to keep this Secret out-of-band.
+**Fix (recommended — re-seal from live, then adopt; what we actually did 2026-04-27)**
 
-Either way, do not leave the discrepancy. Add `infrastructure/` to an ArgoCD Application once it's reconciled so future drift is caught.
+This avoids a downtime gap and verifies the live value is preserved exactly.
+
+```bash
+# 1. Save the current value's hash so we can prove the value never changed.
+PRE=$(kubectl get secret cloudflare-api-token-secret -n cert-manager \
+  -o jsonpath='{.data.api-token}' | sha256sum | awk '{print $1}')
+
+# 2. Re-seal from the live Secret in one pipeline (token never touches disk).
+TOKEN="$(kubectl get secret cloudflare-api-token-secret -n cert-manager \
+  -o jsonpath='{.data.api-token}' | base64 -d)"
+kubectl create secret generic cloudflare-api-token-secret \
+    --namespace cert-manager \
+    --from-literal=api-token="$TOKEN" \
+    --dry-run=client -o yaml \
+| kubeseal --controller-namespace=kube-system \
+    --controller-name=sealed-secrets-controller \
+    --format=yaml \
+> /tmp/sealed.yaml
+unset TOKEN
+
+# 3. Add the managed annotation on the EXISTING Secret so the controller can adopt it.
+kubectl annotate secret cloudflare-api-token-secret -n cert-manager \
+  sealedsecrets.bitnami.com/managed=true --overwrite
+
+# 4. Apply the SealedSecret. (If a previous SealedSecret with the same name
+#    already exists in a failed state, delete it first so this applies cleanly.)
+kubectl apply -f /tmp/sealed.yaml
+
+# 5. Verify ownership and that the value is unchanged.
+kubectl get sealedsecret cloudflare-api-token-secret -n cert-manager \
+  -o jsonpath='{.status.conditions[0].type}={.status.conditions[0].status}{"\n"}'
+# Expected: Synced=True
+
+kubectl get secret cloudflare-api-token-secret -n cert-manager \
+  -o jsonpath='{.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}{"\n"}'
+# Expected: SealedSecret/cloudflare-api-token-secret
+
+POST=$(kubectl get secret cloudflare-api-token-secret -n cert-manager \
+  -o jsonpath='{.data.api-token}' | sha256sum | awk '{print $1}')
+[ "$PRE" = "$POST" ] && echo "Value unchanged ✓"
+```
+
+**Footgun:** the `sealedsecrets.bitnami.com/managed: "true"` annotation must be on the **existing Secret**, not on the SealedSecret CR. Putting it on the SealedSecret will not allow adoption — the controller will retry until it gives up with `failed update: Resource ... already exists and is not managed by SealedSecret`.
+
+After fixing, also consider adding `infrastructure/` to an ArgoCD Application path so future drift triggers a sync alert.
 
 ---
 

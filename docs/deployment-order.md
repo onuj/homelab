@@ -26,17 +26,16 @@ kubectl get sealedsecret -A
 10. Ghost blog (LAN-only, 5 Gi PVC on local-path)
 11. DNS resolution: Pi nodes use Cloudflare (1.1.1.1); Windows uses hosts file
 
-## Active issues to fix first (verified 2026-04-27)
+## Active issues to fix first
 
-These exist *now* and should be addressed before deploying new things:
-
-- [ ] **`infrastructure/cert-manager/clusterissuer.yaml` has placeholder email and wrong name** — manifest does not match the live `letsencrypt-prod`. Fix the manifest (or delete it from Git if the live issuer was created out-of-band) so that GitOps reconciliation reflects reality.
-- [ ] **Sealing key backup is stale** — controller has rotated. `/home/dietpi/backups/sealed-secrets-key.yaml` only contains the older key. Re-export both keys (see [sealed-secrets.md](sealed-secrets.md#backup-and-rotation)).
-- [ ] **`cloudflare-api-token-secret` in Git is a SealedSecret, but the cluster only has the unwrapped `Secret`** — drift. Either apply the SealedSecret (which will produce/replace the Secret) or delete the manifest if the Secret was created out-of-band. See [troubleshooting.md](troubleshooting.md#sealed-secret-drift).
+_(no open issues from the 2026-04-27 audit — all five resolved that day.)_
 
 **Resolved 2026-04-27:**
-- ~~`hello-tls` certificate is not Ready~~ — fixed by commit `9f8b570` (issuer annotation `letsencrypt-cloudflare` → `letsencrypt-prod`).
-- ~~`argocd-repo-server` pod stuck in `Unknown`~~ — fixed by deleting the stuck pod; replacement came up clean.
+- ~~`hello-tls` certificate is not Ready~~ — commit `9f8b570` (issuer annotation `letsencrypt-cloudflare` → `letsencrypt-prod`).
+- ~~`argocd-repo-server` pod stuck in `Unknown`~~ — deleted the stuck pod; replacement came up clean.
+- ~~`cloudflare-api-token-secret` SealedSecret/Secret drift~~ — commit `814bad5`: re-sealed from live value, adopted existing Secret via `managed: "true"` annotation.
+- ~~Sealing key backup stale~~ — re-exported both keys to `/home/dietpi/backups/sealed-secrets-keys-20260427.yaml` (chmod 600, both keys validated as `RSA key ok`). User still owes the off-cluster copy.
+- ~~`infrastructure/cert-manager/clusterissuer.yaml` placeholder/wrong name~~ — commit `de50e53`: renamed to `letsencrypt-prod`, switched email to `${ACME_EMAIL}` template, fixed `privateKeySecretRef.name`. Wildcard-cert manifest aligned for consistency.
 
 ## What's next (recommended order)
 

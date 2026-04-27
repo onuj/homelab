@@ -247,6 +247,7 @@ This is why the off-cluster backup is mandatory.
 | Strict-scope mismatch (renamed namespace or secret) | Same error as above after a rename | Re-seal with the new name/namespace |
 | Pod still sees old value after re-seal | Pod started before Secret was updated | `kubectl rollout restart deploy/<name>` for env-var consumers; file-mount consumers refresh automatically (~1 min) |
 | Drift: SealedSecret in Git but no resource in cluster | `kubectl get sealedsecret -A` is missing the entry; only the unwrapped Secret exists | `diff <(kubectl get sealedsecret -A -o name) <(grep -rl 'kind: SealedSecret' apps/ infrastructure/)` |
+| Adopting an existing un-owned Secret | Controller logs `Resource X already exists and is not managed by SealedSecret`. Annotation goes on the **Secret** (not the SealedSecret) | `kubectl annotate secret <name> -n <ns> sealedsecrets.bitnami.com/managed=true --overwrite`, then re-apply the SealedSecret |
 | `kubeseal` fails with `Error: cannot fetch certificate` | Wrong controller namespace/name flags, or kubeconfig points to wrong cluster | `kubeseal --fetch-cert --controller-namespace=kube-system --controller-name=sealed-secrets-controller \| head -1` |
 | Plaintext Secret accidentally saved before sealing | grep finds the value in Git history | Treat as a leak: rotate the credential, force-rewrite history with `git filter-repo` if not yet pushed; otherwise rotate is enough |
 
