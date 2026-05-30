@@ -1,6 +1,6 @@
 # Installed Components
 
-> Last verified: 2026-04-27. Run the verify commands to confirm — do not assume.
+> Last verified: 2026-05-30. Run the verify commands to confirm — do not assume.
 
 ## Inventory at a glance
 
@@ -58,12 +58,13 @@ kubectl get applications -n argocd
   kubectl get clusterissuer
   kubectl get certificate -A
   ```
-- **Active certs (per `kubectl get certificate -A` on 2026-04-27, post-fix):**
+- **Active certs (per `kubectl get certificate -A` on 2026-05-30):**
   | Namespace | Name | Ready | Issuer used |
   |-----------|------|-------|-------------|
   | argocd | argocd-tls | True | letsencrypt-prod |
-  | blog | blog-tls | True | letsencrypt-prod |
-  | default | hello-tls | True | letsencrypt-prod |
+  | monitoring | grafana-tls | True | letsencrypt-prod |
+  | monitoring | prometheus-tls | True | letsencrypt-prod |
+  | monitoring | alertmanager-tls | True | letsencrypt-prod |
 
 ### ArgoCD (GitOps)
 - **Namespace:** argocd
@@ -122,21 +123,29 @@ kubectl get applications -n argocd
   kubectl get pvc -A
   ```
 
-### Hello App (Test Deployment)
-- **Namespace:** default
-- **Image:** `nginx:alpine`
-- **Replicas:** 1
-- **Ingress:** hello.example.com
-- **Status (2026-04-27, post-fix):** Pod is Running; certificate `hello-tls` is Ready and issued by `letsencrypt-prod`. The earlier `IncorrectIssuer` failure was resolved in commit `9f8b570`.
-
-### Blog (Ghost)
-- **Namespace:** blog
-- **Storage:** PVC `ghost-content` (5 Gi, `local-path` StorageClass)
-- **Ingress:** blog.example.com with `whitelist-source-range: 192.0.2.0/24` (LAN-only) and `proxy-body-size: 10m`
+### kube-prometheus-stack (Monitoring)
+- **Namespace:** monitoring
+- **Chart:** `prometheus-community/kube-prometheus-stack` 86.1.0 (deployed 2026-05-30 via ArgoCD multi-source Application `apps/monitoring.yaml`)
+- **Release name:** `kps`
+- **Components & shape:**
+  | Workload | Shape | Storage | Exposure |
+  |----------|-------|---------|----------|
+  | Prometheus | 1× StatefulSet (`prometheus-kps-prometheus-0`, 3 containers) | 20 Gi local-path PVC, 15-day retention | `prometheus.example.com`, LAN-only |
+  | Grafana | 1× Deployment (3 containers — server + dashboard sidecars) | 5 Gi local-path PVC | `grafana.example.com`, public (admin auth) |
+  | Alertmanager | 1× StatefulSet (2 containers) | 5 Gi local-path PVC | `alertmanager.example.com`, LAN-only |
+  | Prometheus Operator | 1× Deployment | — | manages CRs |
+  | kube-state-metrics | 1× Deployment | — | scraped in-cluster |
+  | node-exporter | DaemonSet (4 pods — one per CM4, tolerates control-plane taint) | — | scraped in-cluster |
+- **Grafana admin credentials:** Secret `grafana-admin` in `monitoring` ns, unsealed from `infrastructure/monitoring/manifests/grafana-admin-sealed.yaml`. Keys: `admin-user`, `admin-password`. Plaintext password also in `.env.local` as `GRAFANA_ADMIN_PASSWORD`.
+- **Control-plane scrape jobs disabled:** `kubeEtcd`, `kubeControllerManager`, `kubeScheduler`, `kubeProxy` — kubeadm binds these metrics endpoints to `127.0.0.1` on Pi, so the chart's ServiceMonitors can't reach them. Re-enable by patching `/etc/kubernetes/manifests/*.yaml` to `--bind-address=0.0.0.0`.
+- **Discovery:** `serviceMonitorSelectorNilUsesHelmValues: false` (and siblings) — Prometheus discovers every `ServiceMonitor`/`PodMonitor`/`Probe`/`Rule`/`ScrapeConfig` in the cluster regardless of labels.
 - **Verify:**
   ```bash
-  kubectl get all,pvc,ingress -n blog
+  kubectl get pods,svc,ingress,certificate,pvc -n monitoring
+  kubectl get sealedsecret -n monitoring grafana-admin
+  kubectl get app monitoring -n argocd       # Synced/Healthy
   ```
+- **Dashboards:** chart bundles `Kubernetes / *`, `Node Exporter / *`. The "Node Exporter Full" dashboard (gnetId 1860 rev 37) is auto-imported via `grafana.dashboards.default` in values.
 
 ### CoreDNS
 - **Namespace:** kube-system
@@ -159,27 +168,25 @@ kubectl get applications -n argocd
   ```
 - **Prereq check:** `open-iscsi` is **already installed** on tpi-node01 (`which iscsiadm` → `/usr/bin/iscsiadm`). Confirm on the other three nodes before deploying.
 
-### kube-prometheus-stack (Monitoring)
-- **Status:** Helm values at `infrastructure/monitoring/prom-stack-values.yaml`. **Not deployed.**
-- **Verify absence:**
-  ```bash
-  kubectl get ns monitoring
-  helm list -A
-  ```
+_(monitoring is now deployed — see the kube-prometheus-stack section above)_
 
 ---
 
-## Repo vs Live Cluster Discrepancies (verified 2026-04-27)
+## Removed components (2026-05-30, commit `5602ef7`)
+
+- **Hello app** (`default` ns) — demo for ingress + cert-manager pipeline. Deployment/Service/Ingress + `hello-tls` Secret manually cleaned up after Application prune.
+- **Blog (Ghost)** (`blog` ns) — entire namespace deleted. 5 Gi `ghost-content` PVC on local-path was pruned; data on tpi-node02 is gone.
+- Lesson: ArgoCD does **not** cascade-delete an Application's child resources by default. Future Applications should carry `metadata.finalizers: [resources-finalizer.argocd.argoproj.io]` so deleting the Application blocks until ArgoCD prunes every tracked resource. See `troubleshooting.md` → ArgoCD Application orphans on delete.
+
+---
+
+## Repo vs Live Cluster Discrepancies (verified 2026-05-30)
 
 Each row links to a verification command and to the troubleshooting playbook entry that explains the impact and fix.
 
 | # | Item | Repo says | Live cluster has | Verify |
 |---|------|-----------|------------------|--------|
-| 1 | ~~ClusterIssuer name~~ | Now `letsencrypt-prod` (commit `de50e53`); email moved to `${ACME_EMAIL}` template | Matches | `grep name infrastructure/cert-manager/clusterissuer.yaml` |
-| 2 | ~~Hello ingress issuer ref~~ | ~~`letsencrypt-cloudflare`~~ → `letsencrypt-prod` (commit `9f8b570`) | Cert now Ready=True | `kubectl get certificate hello-tls -n default` |
-| 3 | ~~ACME email~~ | Templated as `${ACME_EMAIL}` (commit `de50e53`); apply with envsubst from `.env.local` | Real email kept out of Git | `grep email infrastructure/cert-manager/clusterissuer.yaml` |
-| 4 | Wildcard cert | `wildcard-example-cert` manifest exists; issuer ref now `letsencrypt-prod` | Not created; per-service certs only | `kubectl get certificate -n cert-manager` |
-| 5 | ~~Cloudflare token sealed manifest~~ | Re-sealed and adopted on 2026-04-27 (commit `814bad5`); SealedSecret now owns the `Secret` | In sync | `kubectl get sealedsecret -n cert-manager cloudflare-api-token-secret` |
-| 6 | Storage class assumed by Longhorn manifests | `longhorn` | Only `local-path` exists | `kubectl get storageclass` |
+| 1 | Wildcard cert | `wildcard-example-cert` manifest exists in `infrastructure/cert-manager/`; issuer ref `letsencrypt-prod` | Not created; per-service certs only | `kubectl get certificate -n cert-manager` |
+| 2 | Storage class assumed by Longhorn manifests | `longhorn` | Only `local-path` exists | `kubectl get storageclass` |
 
-These should be resolved before deploying additional workloads. See [deployment-order.md](deployment-order.md) for the recommended sequence.
+All 2026-04-27 audit discrepancies (clusterissuer naming, hello ingress, ACME email, cloudflare-token drift) are resolved. The two above are intentional roadmap items, not bugs — see [deployment-order.md](deployment-order.md).

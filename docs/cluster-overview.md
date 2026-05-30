@@ -1,6 +1,6 @@
 # Cluster Overview
 
-> Last verified: 2026-04-27 by direct `kubectl` queries against the live cluster.
+> Last verified: 2026-05-30 by direct `kubectl` queries against the live cluster.
 > Every claim below has a verification command. Run it to confirm — never assume.
 
 ## Hardware
@@ -57,7 +57,7 @@ Expected columns: `NAME`, `STATUS=Ready`, `ROLES`, `VERSION`, `INTERNAL-IP`, `OS
   # Expected: NAME=letsencrypt-prod, READY=True
   ```
 
-> **Known repo/cluster mismatch:** `infrastructure/cert-manager/clusterissuer.yaml` defines `letsencrypt-cloudflare`, which does **not** exist in the cluster. Any Ingress or Certificate referencing that name will fail. See [troubleshooting.md](troubleshooting.md#issuer-name-mismatch).
+> The 2026-04-27 issuer-name mismatch (`letsencrypt-cloudflare` vs `letsencrypt-prod`) is resolved. The only ClusterIssuer in the cluster, and the only one referenced from manifests, is `letsencrypt-prod`.
 
 ## Active Endpoints
 
@@ -70,12 +70,12 @@ kubectl get certificate -A
 | Service | URL | Cert Ready | Notes |
 |---------|-----|------------|-------|
 | ArgoCD | https://argocd.example.com | True | Healthy |
-| Hello (test app) | https://hello.example.com | True | Healthy (post commit `9f8b570`) |
-| Blog (Ghost) | https://blog.example.com | True | LAN-only (`whitelist-source-range: 192.0.2.0/24`) |
-| Grafana | https://grafana.example.com | — | Not deployed |
-| Prometheus | https://prometheus.example.com | — | Not deployed |
-| Alertmanager | https://alertmanager.example.com | — | Not deployed |
+| Grafana | https://grafana.example.com | True | Public, admin login (creds in `.env.local`) |
+| Prometheus | https://prometheus.example.com | True | LAN-only (`whitelist-source-range: 192.0.2.0/24`) |
+| Alertmanager | https://alertmanager.example.com | True | LAN-only (whitelist) |
 | Longhorn UI | https://longhorn.example.com | — | Not deployed |
+
+_Retired 2026-05-30:_ `hello.example.com`, `blog.example.com`.
 
 ## DNS
 

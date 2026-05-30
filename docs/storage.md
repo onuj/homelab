@@ -1,6 +1,6 @@
 # Storage
 
-> Last verified: 2026-04-27.
+> Last verified: 2026-05-30.
 
 ## Current State (verified)
 
@@ -17,9 +17,9 @@ kubectl get pvc -A
 | Volume binding mode | `WaitForFirstConsumer` |
 | Reclaim policy | `Delete` |
 | Volume expansion | Not supported |
-| Active PVCs | `blog/ghost-content` — 5 Gi, RWO, Bound |
+| Active PVCs | `monitoring/kps-grafana` 5Gi · `monitoring/alertmanager-kps-alertmanager-db-…-0` 5Gi · `monitoring/prometheus-kps-prometheus-db-…-0` 20Gi |
 
-**Implication:** PVs are pinned to the node where they were first scheduled. If that node is offline, the workload using the PVC cannot be rescheduled. This is acceptable for a single-replica blog; it is **not** acceptable for HA workloads or stateful clusters that need volume mobility.
+**Implication:** PVs are pinned to the node where they were first scheduled. If that node is offline, the workload using the PVC cannot be rescheduled — and on `reclaimPolicy: Delete`, reimaging the node deletes the data. This is fine for monitoring (Prometheus can lose history; Grafana can re-import dashboards from Git), but **not** for production stateful workloads. Migrate stateful PVCs to Longhorn once it's deployed.
 
 ## Planned: Longhorn
 
@@ -66,6 +66,6 @@ Each node has ~234 GB ephemeral storage. With 3 workers + 1 control-plane, raw t
 
 ### Migration plan (local-path → Longhorn)
 1. Deploy Longhorn (validate UI and a test PVC first).
-2. Snapshot or `kubectl cp` data out of any PVC currently on `local-path`.
-3. Re-create the PVC pinned to the `longhorn` StorageClass; restore data; switch the workload to the new PVC.
+2. For Prometheus: simplest path is to accept the gap and re-provision on Longhorn (history before the migration is lost). For Grafana: PVC just holds the SQLite DB; export dashboards JSON, recreate PVC on Longhorn, re-import.
+3. For Alertmanager: silences are the only state — accept loss.
 4. Keep `local-path` available as a non-default fallback for ephemeral workloads.

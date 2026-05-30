@@ -4,20 +4,19 @@
 GitOps-managed Kubernetes homelab on a 4-node Turing Pi cluster (Raspberry Pi ARM64, DietPi/Debian 13).
 
 ## Directory Structure
-- `apps/` — ArgoCD Application manifests + app source manifests
-  - `hello.yaml` — ArgoCD Application definition for hello app
-  - `hello/` — Deployment, Service, Ingress for the hello test app
-  - `blog.yaml` — ArgoCD Application definition for Ghost blog
-  - `blog/` — Deployment, Service, Ingress, PVC for Ghost blog (internal-only)
+- `apps/` — ArgoCD Application manifests (root app watches this directory, `recurse: false`, `exclude: root.yaml`)
+  - `root.yaml` — App-of-apps root Application (self-managed; protected from prune)
   - `local-path-provisioner.yaml` — ArgoCD Application for storage provisioner
+  - `monitoring.yaml` — ArgoCD Application for kube-prometheus-stack (multi-source: Helm chart + repo values + sidecar manifests)
 - `infrastructure/` — Cluster infrastructure components
-  - `argocd/` — ArgoCD ingress configuration
-  - `cert-manager/` — ClusterIssuer + wildcard cert
+  - `argocd/` — ArgoCD ingress + sealed repo credentials
+  - `cert-manager/` — ClusterIssuer + sealed Cloudflare API token + (unused) wildcard cert
   - `metallb/` — MetalLB IP pool + L2 advertisement
+  - `ingress-nginx/` — placeholder (controller installed via upstream manifests)
   - `local-path-provisioner/` — Lightweight dynamic PV provisioner (active)
+  - `monitoring/` — kube-prometheus-stack Helm values + `manifests/` (sealed Grafana admin secret)
   - `longhorn/` — Storage (backups, ingress, PVCs, restore) — not yet deployed
-  - `monitoring/` — Prometheus stack Helm values — not yet deployed
-- `docs/` — Knowledge base and discussion log
+- `docs/` — Knowledge base; `discussion-log.md` is the canonical history of decisions and incidents
 
 ## GitOps Model
 - ArgoCD manages application deployments from this repo
@@ -25,12 +24,14 @@ GitOps-managed Kubernetes homelab on a 4-node Turing Pi cluster (Raspberry Pi AR
 - Nothing should be applied manually — all changes go through Git → ArgoCD sync
 
 ## Key Components
-- **ArgoCD** — GitOps continuous delivery
+- **ArgoCD** — GitOps continuous delivery (app-of-apps from `apps/root.yaml`)
 - **ingress-nginx** — Ingress controller (NOT Traefik)
 - **MetalLB** — L2 load balancer (11 IPs, see metallb-config.yaml)
-- **cert-manager** — TLS via Let's Encrypt + Cloudflare DNS-01
-- **local-path-provisioner** — Lightweight node-local dynamic storage
+- **cert-manager** — TLS via Let's Encrypt + Cloudflare DNS-01 (ClusterIssuer `letsencrypt-prod`)
+- **Sealed Secrets** — controller in `kube-system`, `kubeseal` v0.36.1 on tpi-node01
+- **local-path-provisioner** — Lightweight node-local dynamic storage (default StorageClass)
 - **Calico** — CNI / network policy
+- **kube-prometheus-stack** (chart 86.1.0, deployed 2026-05-30) — Prometheus + Grafana + Alertmanager + node-exporter + kube-state-metrics
 
 ## Domain
 - example.com (wildcard via Cloudflare)

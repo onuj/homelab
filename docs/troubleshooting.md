@@ -6,11 +6,12 @@
 
 ## Table of contents
 
-- [Currently open issues](#currently-open-issues) — verified 2026-04-27
+- [Currently open issues](#currently-open-issues) — verified 2026-05-30
 - [Generic diagnostic procedure](#generic-diagnostic-procedure) — use this when no entry below matches
 - [Past incidents](#past-incidents) — every solved problem with the command that proved it
+  - [ArgoCD Application orphans on delete (no cascade-delete by default)](#argocd-app-orphans-on-delete)
   - [hello-tls IncorrectIssuer](#hello-tls-incorrectissuer)
-  - [ArgoCD repo-server stuck in Unknown / apps OutOfSync=Unknown](#argocd-repo-server-stuck)
+  - [ArgoCD repo-server stuck in Unknown / apps OutOfSync=Unknown](#argocd-repo-server-stuck) — **recurred 2026-05-26**
   - [ArgoCD install fails on large CRDs](#argocd-install-large-crds)
   - [ArgoCD repository "not found" on first sync](#argocd-repo-not-found)
   - [Sealed Secret drift (manifest in Git but no resource in cluster)](#sealed-secret-drift)
@@ -29,14 +30,19 @@ These are real, unfixed today. Verify each with the command shown — do not jus
 
 | Issue | Symptom | Verify | Fix link |
 |-------|---------|--------|----------|
-_(no open issues — all four from the 2026-04-27 audit have been resolved.)_
+_(no open issues.)_
+
+**Recently resolved (2026-05-30):**
+- ~~`argocd-repo-server` CrashLoop (recurrence)~~ — same `/bin/ln: Already exists` from 2026-04-27, returned 2026-05-26. Pod-delete fix worked again. **This is now a chronic pattern** — see the [ArgoCD repo-server stuck](#argocd-repo-server-stuck) entry; if it happens a third time, pin the pod or patch the chart.
+- ~~Monitoring stack not deployed~~ — kube-prometheus-stack 86.1.0 deployed via ArgoCD; details in [discussion-log.md](discussion-log.md#2026-05-30--deployed-kube-prometheus-stack-retired-hello--blog-fixed-recurring-repo-server-crashloop).
+- ~~Blog and hello orphan resources after Application prune~~ — discovered ArgoCD doesn't cascade-delete by default. New entry: [ArgoCD Application orphans on delete](#argocd-app-orphans-on-delete).
 
 **Recently resolved (2026-04-27):**
-- ~~`hello-tls` cert not Ready~~ — fixed by commit `9f8b570` (issuer annotation `letsencrypt-cloudflare` → `letsencrypt-prod`). Verify: `kubectl get certificate hello-tls -n default` → `READY=True`.
-- ~~ArgoCD apps `Sync Status: Unknown`~~ — fixed by deleting the stuck `argocd-repo-server` pod. Verify: `kubectl get applications -n argocd` → all `Synced`.
-- ~~`cloudflare-api-token-secret` SealedSecret missing in cluster~~ — fixed by commit `814bad5`: re-sealed from live value, annotated existing Secret with `sealedsecrets.bitnami.com/managed: "true"`, controller adopted it. Verify: `kubectl get sealedsecret -n cert-manager` lists it; the `Secret` owner is `SealedSecret/cloudflare-api-token-secret`.
-- ~~Sealing-key backup is stale~~ — re-exported all keys to `/home/dietpi/backups/sealed-secrets-keys-20260427.yaml` (chmod 600). Both keys validated as `RSA key ok`. **User still needs to copy off-cluster** to the Surface or external storage.
-- ~~`infrastructure/cert-manager/clusterissuer.yaml` placeholder/wrong name~~ — fixed by commit `de50e53`: renamed to `letsencrypt-prod`, switched email field to `${ACME_EMAIL}` for envsubst, updated `privateKeySecretRef.name`. Wildcard-cert manifest issuer ref updated for consistency.
+- ~~`hello-tls` cert not Ready~~ — fixed by commit `9f8b570` (issuer annotation `letsencrypt-cloudflare` → `letsencrypt-prod`). _Hello app itself was later retired 2026-05-30._
+- ~~ArgoCD apps `Sync Status: Unknown`~~ — fixed by deleting the stuck `argocd-repo-server` pod. _Same pattern recurred 2026-05-26._
+- ~~`cloudflare-api-token-secret` SealedSecret missing in cluster~~ — fixed by commit `814bad5`.
+- ~~Sealing-key backup is stale~~ — re-exported all keys to `/home/dietpi/backups/sealed-secrets-keys-20260427.yaml`. **User still needs to copy off-cluster.**
+- ~~`infrastructure/cert-manager/clusterissuer.yaml` placeholder/wrong name~~ — fixed by commit `de50e53`.
 
 ---
 
@@ -112,6 +118,64 @@ kubectl logs -n argocd deploy/argocd-application-controller --tail=100   # state
 
 ## Past incidents
 
+### ArgoCD app orphans on delete
+**First seen:** 2026-05-30. **Resolved 2026-05-30** (manual cleanup; finalizer recommendation captured).
+
+**Symptom**
+After removing `apps/blog.yaml` and `apps/hello.yaml` from the repo and letting root prune the Applications, the underlying live resources (`Deployment`, `Service`, `Ingress`, `PVC`, `Secret`) stayed running. The Applications were gone from `kubectl get applications -n argocd`, but `kubectl get all,pvc,ingress -n <ns>` still showed everything.
+
+**Evidence**
+```bash
+$ kubectl get applications -n argocd
+NAME                     SYNC STATUS   HEALTH STATUS
+local-path-provisioner   Synced        Healthy
+monitoring               Synced        Healthy
+root                     Synced        Healthy
+# blog, hello — gone ✓
+
+$ kubectl get deploy -n default
+NAME    READY   UP-TO-DATE   AVAILABLE   AGE
+hello   1/1     1            1           113d   # ← orphaned
+
+$ kubectl get all,pvc -n blog
+NAME                        READY   STATUS    RESTARTS   AGE
+pod/blog-5c9bd5b496-58rmp   1/1     Running   0          2m50s   # ← orphaned
+persistentvolumeclaim/ghost-content   Bound   ...   5Gi   ...    # ← orphaned, would leak storage
+```
+
+**Root cause**
+ArgoCD's default Application deletion does **not** cascade to child resources. The Application CR is just metadata that points at a Git source and tracks rendered manifests — deleting it removes the tracker, but the resources it created stay (they're owned by their own controllers — the Deployment owns the ReplicaSet, etc., none of them ever reference the Application). To get cascade-on-delete behavior you have to opt in:
+
+```yaml
+metadata:
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+```
+
+With that finalizer set, deleting the Application blocks until ArgoCD has pruned every tracked resource, then the finalizer releases. Without it, you're responsible for the cleanup.
+
+**Fix (one-off cleanup)**
+Use `kind/name` pairs to delete heterogeneous resources in one command (the bare-name form is a footgun — `kubectl delete deploy hello service hello ingress hello` is read as "delete deployments named `hello`, `service`, `hello`, `ingress`, `hello`"):
+
+```bash
+kubectl -n default delete deploy/hello svc/hello ingress/hello secret/hello-tls
+# The hello-tls Certificate auto-deletes when the Ingress is gone (cert-manager owns it via ingress-shim).
+
+# For the whole namespace including the PVC:
+kubectl delete ns blog   # cascades everything in the ns
+```
+
+**Fix (going forward)**
+Add the finalizer to every Application manifest in `apps/`. After committing the change, future Application removals from the repo will trigger a proper cascade prune. Verify on a test app first — once the finalizer is in place, force-deleting an Application requires `kubectl patch application <name> -n argocd -p '{"metadata":{"finalizers":null}}' --type=merge` first, which is good (it makes accidental deletes harder).
+
+**Verify**
+```bash
+kubectl get all,pvc,ingress,secret -n <namespace>
+# Should match what's currently in Git for that namespace, with no leftovers.
+```
+
+---
+
 ### hello-tls IncorrectIssuer
 **First seen:** 2026-04-27 (during doc audit). **Resolved 2026-04-27** (commit `9f8b570`).
 
@@ -158,6 +222,9 @@ letsencrypt-prod   True    80d
 
 ### ArgoCD repo-server stuck
 **First seen:** 2026-04-20. **Resolved 2026-04-27** (deleted stuck pod; replacement came up clean).
+**Recurred:** 2026-05-26. **Resolved again 2026-05-30** (same pod-delete fix; replacement clean in ~10 s).
+
+> **Chronic-pattern note:** Two occurrences in five weeks. If this happens a third time, treat as chronic — pin `argocd-repo-server` to a stable node via `nodeSelector`, or patch the chart's `copyutil` init container args to be idempotent (e.g., `ln -sf` instead of `ln`). The trigger appears to be a kubelet hiccup on the host node that leaves the pod in `Unknown` while the init container's EmptyDir keeps its half-written state.
 
 **Symptom**
 ```bash

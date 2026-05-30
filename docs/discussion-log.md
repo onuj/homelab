@@ -4,6 +4,117 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-05-30 — Deployed kube-prometheus-stack, retired hello + blog, fixed recurring repo-server CrashLoop
+
+**Context:** First substantial change since the 2026-04-27 audit. Goal was to deploy the long-planned monitoring stack and clean up demo apps that were no longer needed.
+
+### 1. Recurring `argocd-repo-server` CrashLoop (same pattern as 2026-04-27)
+
+Before the user's `apps/monitoring.yaml` push could be picked up, every Application was stuck at `Sync Status: Unknown` for 4+ days. Same root cause as last time: `copyutil` init container in a `BackOff` loop with `/bin/ln: Already exists`, 1193 restarts since 2026-05-26. EmptyDir survives container restarts within the same pod → the symlink the init creates is still there the next time it runs.
+
+```bash
+$ kubectl -n argocd get pods -l app.kubernetes.io/name=argocd-repo-server
+NAME                                 READY   STATUS    RESTARTS   AGE
+argocd-repo-server-95686c97b-9cbmh   0/1     Unknown   1          33d
+
+$ kubectl -n argocd logs argocd-repo-server-95686c97b-9cbmh -c copyutil
+/bin/ln: Already exists
+
+$ kubectl -n argocd get app root \
+    -o jsonpath='{.status.conditions[?(@.type=="ComparisonError")].message}'
+... transport: Error while dialing: dial tcp 10.105.147.8:8081: connect: connection refused
+```
+
+Fix: delete the pod. Deployment created a fresh one with a clean EmptyDir; `copyutil` ran once and succeeded. Replacement (`argocd-repo-server-95686c97b-42nms`) came up in ~10s and root reconciled within ~90s.
+
+**Recurrence note:** this is the second time in five weeks. The trigger (initially a kubelet hiccup on tpi-node03) is not fully understood, but the failure mode is now a known recipe. Both troubleshooting.md and this log are updated; if it happens a third time, treat as a chronic issue and consider patching the chart or pinning repo-server to a non-flaky node.
+
+### 2. Deployed kube-prometheus-stack via ArgoCD multi-source Application
+
+Chart `prometheus-community/kube-prometheus-stack` 86.1.0. New files:
+
+- `apps/monitoring.yaml` — ArgoCD Application with three sources:
+  1. Helm chart from `prometheus-community/kube-prometheus-stack`
+  2. `ref: values` pointing at this repo, exposed to source 1 as `$values`
+  3. `path: infrastructure/monitoring/manifests` for the SealedSecret
+- `infrastructure/monitoring/prom-stack-values.yaml` — rewritten from the 2026-03-21 draft. The original referenced `traefik` ingress class and `letsencrypt-cloudflare` issuer (both dead). Now uses `nginx` / `letsencrypt-prod`, ARM-tuned sizing, control-plane scrape jobs disabled (kubeadm binds those to 127.0.0.1 on Pi), LAN whitelist on Prom/Alertmanager, Grafana admin via `existingSecret`.
+- `infrastructure/monitoring/manifests/grafana-admin-sealed.yaml` — SealedSecret with `admin-user` / `admin-password` keys. Plaintext password lives only in `.env.local` as `GRAFANA_ADMIN_PASSWORD`.
+
+Sizing decisions (per-node: 4 CPUs / ~8 GiB allocatable RAM):
+
+| Workload | CPU req | Memory req | Storage |
+|----------|---------|------------|---------|
+| Prometheus | 500m | 1 GiB | 20 Gi local-path PVC, 15-day retention |
+| Grafana | 100m | 256 MiB | 5 Gi local-path PVC |
+| Alertmanager | 50m | 64 MiB | 5 Gi local-path PVC |
+| Prometheus Operator | 50m | 128 MiB | — |
+| kube-state-metrics | 20m | 64 MiB | — |
+| node-exporter × 4 | 80m | 128 MiB | — |
+| **Total** | **~800m** | **~1.6 GiB** | **30 Gi** |
+
+`serviceMonitorSelectorNilUsesHelmValues: false` (and the three sibling toggles) so Prometheus discovers `ServiceMonitor` / `PodMonitor` / `Probe` / `Rule` / `ScrapeConfig` resources cluster-wide regardless of labels. Cost: any noisy ServiceMonitor anywhere counts against scrape budget. Acceptable at homelab scale.
+
+Pre-rendered with `helm template kps prometheus-community/kube-prometheus-stack --version 86.1.0 -n monitoring -f prom-stack-values.yaml` before pushing — 30 PrometheusRules, 28 ConfigMaps, 9 ServiceMonitors, 3 Ingresses, 1 Prometheus CR, 1 Alertmanager CR, 1 DaemonSet (node-exporter), 1 PVC. node-exporter's `tolerations: operator: Exists` covers the control-plane taint on tpi-node01.
+
+Pushed at 06:30 UTC; full sync (CRDs first, then operators, then CRs) finished at 06:37 UTC. Three certs went `READY=True` within 90 s (DNS-01 via Cloudflare).
+
+### 3. Retired hello and blog Applications
+
+Both demo apps removed in commit `5602ef7` (`apps/{hello,blog}.yaml` and `apps/{hello,blog}/` directories deleted). User chose data-loss path — blog had a 5 Gi `ghost-content` PVC on local-path with `reclaimPolicy: Delete`; data on tpi-node02 is gone.
+
+**Footgun discovered:** ArgoCD does NOT cascade-delete an Application's child resources by default. When root pruned the Application CRs, the live `Deployment`/`Service`/`Ingress`/`PVC` objects were orphaned. Manual cleanup required:
+
+```bash
+kubectl -n default delete deployment/hello service/hello ingress/hello secret/hello-tls
+kubectl delete ns blog
+```
+
+The fix going forward: add the `resources-finalizer.argocd.argoproj.io` finalizer to future `Application` manifests. With that finalizer present, deleting the Application blocks until ArgoCD has pruned every tracked resource.
+
+Also tripped on `kubectl delete` syntax: `kubectl delete deploy hello service hello ingress hello` is parsed as "delete deployments named `hello`, `service`, `hello`, `ingress`, `hello`" — it only deleted the first one. Correct forms:
+
+```bash
+kubectl delete deploy/hello svc/hello ingress/hello                  # kind/name pairs
+kubectl delete deployment,service,ingress -l app=hello -n default    # comma-separated kinds + label selector
+```
+
+### Final state verified
+
+```bash
+$ kubectl get applications -n argocd
+NAME                     SYNC STATUS   HEALTH STATUS
+local-path-provisioner   Synced        Healthy
+monitoring               Synced        Healthy
+root                     Synced        Healthy
+
+$ kubectl get ingress,certificate -A
+NAMESPACE    INGRESS                                    HOSTS                       CERT
+argocd       argocd-server-ingress                      argocd.example.com           argocd-tls (Ready)
+monitoring   kps-grafana                                grafana.example.com          grafana-tls (Ready)
+monitoring   kps-prometheus                             prometheus.example.com       prometheus-tls (Ready, LAN-only)
+monitoring   kps-alertmanager                           alertmanager.example.com     alertmanager-tls (Ready, LAN-only)
+
+$ kubectl get sealedsecret -A
+NAMESPACE      NAME                          AGE
+argocd         repo-homelab                  69d
+cert-manager   cloudflare-api-token-secret   33d
+monitoring     grafana-admin                 <fresh>
+
+$ kubectl get pvc -A
+NAMESPACE    NAME                                                               STATUS   CAPACITY
+monitoring   alertmanager-kps-alertmanager-db-alertmanager-kps-alertmanager-0   Bound    5Gi
+monitoring   kps-grafana                                                        Bound    5Gi
+monitoring   prometheus-kps-prometheus-db-prometheus-kps-prometheus-0           Bound    20Gi
+```
+
+### Lessons captured back in docs
+
+- Multi-source ArgoCD Applications are the right pattern for "external Helm chart + values in our repo + sidecar manifests". `ref: values` exposes a Git source as the `$values` token for the Helm source. Now documented in `docs/monitoring.md`.
+- ArgoCD does not own the cascade-delete contract — you must opt in via the resources finalizer. Now in this entry and in troubleshooting.md.
+- The `copyutil` CrashLoop pattern is chronic on this cluster. Recipe documented twice; needs a permanent fix on the third occurrence.
+
+---
+
 ## 2026-04-27 — Closed remaining audit issues (sealing key backup, sealed-secret drift, clusterissuer manifest)
 
 Continuing the same-day audit cleanup. Resolved the three lower-urgency items left after the hello-tls / repo-server recovery.
