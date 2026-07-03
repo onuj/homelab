@@ -4,6 +4,27 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-07-03 — Root-cause fix for the chronic argocd-repo-server CrashLoop
+
+While fixing the Grafana 503 (below), the sync was blocked by the **third** occurrence of the `argocd-repo-server` `/bin/ln: Already exists` CrashLoop. Prior fixes (2026-04-27, 2026-05-30) were pod deletes — band-aids. This time we fixed it at the root.
+
+**Root cause:** The `copyutil` init container runs:
+```sh
+/bin/cp --update=none /usr/local/bin/argocd /var/run/argocd/argocd && \
+/bin/ln -s   /var/run/argocd/argocd /var/run/argocd/argocd-cmp-server
+```
+`cp --update=none` is idempotent, but `ln -s` (no `-f`) is not. The symlink lives on the `var-files` **emptyDir**, which persists across *container* restarts (emptyDir is tied to pod, not container, lifetime). When a kubelet hiccup restarts the init container in place — without recreating the pod — the symlink already exists and `ln -s` fails with `File exists`, wedging the pod in CrashLoopBackOff. A wedged repo-server silently stalls *every* Application (`sync=Unknown`), which is why nothing deploys until the pod is manually deleted.
+
+**Why manual patching is safe here:** ArgoCD core is **not** GitOps-managed (no `argocd` Application; the deployment carries `kubectl.kubernetes.io/last-applied-configuration` — it was bootstrapped imperatively from upstream `install.yaml`). So a live patch has no self-heal fighting it — but it also isn't captured in Git and would be lost on the next upgrade.
+
+**Fix (two parts):**
+1. **Live:** `kubectl patch` the deployment, `ln -s` → `ln -sf`. Verified idempotent in isolation (old command fails `File exists` on 2nd run; `-sf` succeeds). New pod rolled out healthy — and landed back on tpi-node03 (the flaky node) proving it survives there now.
+2. **In Git:** new pinned kustomize overlay `infrastructure/argocd/install/` — upstream `install.yaml` @ v3.3.4 as base + the `ln -sf` patch, so the install is reproducible (`kubectl apply -k infrastructure/argocd/install/`) and the fix survives upgrades. Rendered/validated with `kubectl kustomize` (no live apply of the full stack).
+
+`docs/troubleshooting.md` updated: the "ArgoCD repo-server stuck" entry is marked RESOLVED (root-cause), pod-delete steps kept only as an emergency unblock.
+
+---
+
 ## 2026-07-03 — Grafana 503 at the ingress: init-chown-data CrashLoopBackOff
 
 **Symptom:** `https://grafana.example.com` returned `503 Service Temporarily Unavailable` (nginx). Prometheus and Alertmanager were fine.

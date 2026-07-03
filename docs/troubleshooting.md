@@ -11,7 +11,7 @@
 - [Past incidents](#past-incidents) — every solved problem with the command that proved it
   - [ArgoCD Application orphans on delete (no cascade-delete by default)](#argocd-app-orphans-on-delete)
   - [hello-tls IncorrectIssuer](#hello-tls-incorrectissuer)
-  - [ArgoCD repo-server stuck in Unknown / apps OutOfSync=Unknown](#argocd-repo-server-stuck) — **recurred 2026-05-26**
+  - [ArgoCD repo-server stuck in Unknown / apps OutOfSync=Unknown](#argocd-repo-server-stuck) — **root-cause fixed 2026-07-03 (`ln -sf`)**
   - [ArgoCD install fails on large CRDs](#argocd-install-large-crds)
   - [ArgoCD repository "not found" on first sync](#argocd-repo-not-found)
   - [Sealed Secret drift (manifest in Git but no resource in cluster)](#sealed-secret-drift)
@@ -32,8 +32,11 @@ These are real, unfixed today. Verify each with the command shown — do not jus
 |-------|---------|--------|----------|
 _(no open issues.)_
 
+**Recently resolved (2026-07-03):**
+- ~~`argocd-repo-server` CrashLoop — **root-cause fix**~~ — the chronic `/bin/ln: Already exists` recurred a third time. Fixed permanently by making the `copyutil` init container idempotent (`ln -s` → `ln -sf`), applied live and captured in Git at [`infrastructure/argocd/install/`](../infrastructure/argocd/install/). No more pod-delete band-aids. See the [ArgoCD repo-server stuck](#argocd-repo-server-stuck) entry.
+
 **Recently resolved (2026-05-30):**
-- ~~`argocd-repo-server` CrashLoop (recurrence)~~ — same `/bin/ln: Already exists` from 2026-04-27, returned 2026-05-26. Pod-delete fix worked again. **This is now a chronic pattern** — see the [ArgoCD repo-server stuck](#argocd-repo-server-stuck) entry; if it happens a third time, pin the pod or patch the chart.
+- ~~`argocd-repo-server` CrashLoop (recurrence)~~ — same `/bin/ln: Already exists` from 2026-04-27, returned 2026-05-26. Pod-delete fix worked again. _Superseded by the 2026-07-03 root-cause fix above._
 - ~~Monitoring stack not deployed~~ — kube-prometheus-stack 86.1.0 deployed via ArgoCD; details in [discussion-log.md](discussion-log.md#2026-05-30--deployed-kube-prometheus-stack-retired-hello--blog-fixed-recurring-repo-server-crashloop).
 - ~~Blog and hello orphan resources after Application prune~~ — discovered ArgoCD doesn't cascade-delete by default. New entry: [ArgoCD Application orphans on delete](#argocd-app-orphans-on-delete).
 
@@ -223,8 +226,17 @@ letsencrypt-prod   True    80d
 ### ArgoCD repo-server stuck
 **First seen:** 2026-04-20. **Resolved 2026-04-27** (deleted stuck pod; replacement came up clean).
 **Recurred:** 2026-05-26. **Resolved again 2026-05-30** (same pod-delete fix; replacement clean in ~10 s).
+**Recurred a third time & fixed at the root:** 2026-07-03.
 
-> **Chronic-pattern note:** Two occurrences in five weeks. If this happens a third time, treat as chronic — pin `argocd-repo-server` to a stable node via `nodeSelector`, or patch the chart's `copyutil` init container args to be idempotent (e.g., `ln -sf` instead of `ln`). The trigger appears to be a kubelet hiccup on the host node that leaves the pod in `Unknown` while the init container's EmptyDir keeps its half-written state.
+> **RESOLVED (2026-07-03) — root-cause fix in place.** After a third occurrence,
+> the `copyutil` init container was made idempotent: `ln -s` → `ln -sf`. Because
+> the symlink lives on an emptyDir (survives *container* restarts), a kubelet
+> hiccup that restarted the init in place hit an existing symlink and `ln -s`
+> failed with `File exists`, wedging the pod. `ln -sf` replaces the symlink
+> without error, so an in-place re-run now succeeds. The fix is applied live and
+> pinned in Git at [`infrastructure/argocd/install/`](../infrastructure/argocd/install/)
+> so it survives ArgoCD upgrades. The pod-delete steps below remain valid as an
+> emergency unblock but should no longer be needed.
 
 **Symptom**
 ```bash

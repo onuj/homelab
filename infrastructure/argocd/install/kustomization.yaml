@@ -1,0 +1,49 @@
+# ArgoCD core install — reproducible bootstrap overlay.
+#
+# ArgoCD is the one component that cannot be GitOps-managed by itself
+# (chicken-and-egg: it has to exist before it can reconcile anything). It is
+# bootstrapped imperatively with:
+#
+#   kubectl create namespace argocd    # first time only
+#   kubectl apply -k infrastructure/argocd/install/
+#
+# Pinning the upstream manifest here (instead of a bare `kubectl apply -f <url>`)
+# makes the install version-controlled and lets us carry local patches — notably
+# the copyutil idempotency fix below, which would otherwise be lost on every
+# upgrade.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: argocd
+
+resources:
+  # Pin to the exact version running in-cluster. Bump this tag to upgrade.
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.3.4/manifests/install.yaml
+
+patches:
+  # Root-cause fix for the recurring argocd-repo-server CrashLoopBackOff.
+  #
+  # The upstream `copyutil` init container runs `ln -s` (no -f) to create the
+  # argocd-cmp-server symlink on the `var-files` emptyDir. emptyDir survives
+  # *container* restarts, so when a kubelet hiccup restarts the init container
+  # in place, the symlink already exists and `ln -s` fails with "File exists",
+  # wedging the pod until it is deleted. Adding -f makes the step idempotent.
+  # See docs/discussion-log.md (2026-07-03).
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: argocd-repo-server
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: argocd-repo-server
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: copyutil
+                command: ["sh", "-c"]
+                args:
+                  - /bin/cp --update=none /usr/local/bin/argocd /var/run/argocd/argocd && /bin/ln -sf /var/run/argocd/argocd /var/run/argocd/argocd-cmp-server
