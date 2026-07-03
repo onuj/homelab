@@ -4,6 +4,34 @@ Running log of decisions, troubleshooting sessions, and important discussions. N
 
 ---
 
+## 2026-07-03 — Grafana 503 at the ingress: init-chown-data CrashLoopBackOff
+
+**Symptom:** `https://grafana.example.com` returned `503 Service Temporarily Unavailable` (nginx). Prometheus and Alertmanager were fine.
+
+**Diagnosis chain (nginx 503 → no endpoints → crashing pod → failing init container):**
+
+```bash
+$ kubectl get pods -n monitoring -l app.kubernetes.io/name=grafana
+kps-grafana-...   0/3   Init:CrashLoopBackOff   3053 (…)   14d
+
+$ kubectl get endpoints kps-grafana -n monitoring   # empty → nginx has nothing to route to → 503
+
+$ kubectl logs -n monitoring <pod> -c init-chown-data
+chown: /var/lib/grafana/pdf: Permission denied
+chown: /var/lib/grafana/png: Permission denied
+chown: /var/lib/grafana/csv: Permission denied
+```
+
+**Root cause:** The Grafana chart's `init-chown-data` container runs `chown -R 472:472 /var/lib/grafana` as uid 0 with `capabilities: {drop: [ALL], add: [CHOWN]}` — **no `CAP_DAC_OVERRIDE`**. Without that cap, uid 0 does *not* bypass file permission bits. Grafana's PDF/PNG/CSV export dirs (`csv/pdf/png`) are created mode `0700` owned by `472`, so the recursive chown can't descend into them → `EPERM` → init fails forever.
+
+**Why it appeared 14 days in:** First boot the volume was empty → `chown -R` succeeded → Grafana started and created the `0700` export dirs. The pod recreated ~14 days ago; every `chown -R` since has tripped on those dirs (3053 restarts). The chart default pod `securityContext` already sets `fsGroup: 472`, which is what *actually* grants Grafana access to the PVC — so the chown init container was always redundant.
+
+**Immediate unblock (manual, on tpi-node03's local-path volume):** a root debug pod with `DAC_OVERRIDE` confirmed the dirs were already `472:472`; `chmod 0755 csv pdf png` made them traversable, then deleted the stuck pod. Grafana came up 3/3, endpoint populated, ingress went `302 → /login` (200 on `/login`).
+
+**Durable fix (GitOps):** `infrastructure/monitoring/prom-stack-values.yaml` → `grafana.initChownData.enabled: false`. `fsGroup: 472` already handles volume ownership, so disabling the redundant privileged chown removes the failure mode entirely across future restarts.
+
+---
+
 ## 2026-05-30 — Deployed kube-prometheus-stack, retired hello + blog, fixed recurring repo-server CrashLoop
 
 **Context:** First substantial change since the 2026-04-27 audit. Goal was to deploy the long-planned monitoring stack and clean up demo apps that were no longer needed.

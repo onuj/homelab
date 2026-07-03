@@ -28,6 +28,17 @@ grafana:
     accessModes: ["ReadWriteOnce"]
     size: 5Gi
 
+  # The chart's default pod securityContext already sets fsGroup: 472, which is
+  # what actually grants Grafana (uid/gid 472) access to its PVC. The privileged
+  # init-chown-data container is therefore redundant — and it runs as uid 0 with
+  # only CAP_CHOWN (no CAP_DAC_OVERRIDE), so it cannot recurse into the 0700
+  # csv/pdf/png export dirs Grafana creates on first boot. On any pod restart
+  # after first boot it CrashLoopBackOffs, leaving the Service with no endpoints
+  # and the ingress returning 503. Disabling it removes the failure mode.
+  # See docs/discussion-log.md (2026-07-03).
+  initChownData:
+    enabled: false
+
   resources:
     requests:
       cpu: 100m
