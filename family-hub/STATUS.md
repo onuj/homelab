@@ -1,0 +1,106 @@
+# family-hub: status and plan
+
+Last updated 2026-11-29. Real addresses, names and credentials are deliberately left out of this file.
+
+## Where things stand
+
+**Working end to end, in a basic form.** A school email forwarded to the dedicated mailbox is read by the app in the cluster, turned into structured items by the local model, stored, and shown on the dashboard.
+
+### Model server (halo)
+
+| Piece | State |
+|---|---|
+| GPU memory | BIOS fixed allocation set to the 2 GB minimum; driver limit raised to about 108 GB with `ttm.pages_limit` |
+| Inference | llama.cpp built from source with Vulkan (RADV); runs as the `llama-server` systemd service |
+| Model | Qwen3.6 35B-A3B, Q4_K_M, 131K context, about 63 tokens per second |
+| Access | Port 8080, home network only (ufw), API key required |
+| Hermes Agent | v0.23.5 installed. Default profile is a local terminal assistant. Telemetry is off in config and the telemetry hosts are blocked in `/etc/hosts` |
+| Hermes `family` profile | Exists with every tool disabled. Not connected to anything |
+| Docker, Home Assistant | Installed on the halo; Home Assistant is set up with a local calendar but is not used by family-hub |
+
+### family-hub
+
+| Piece | State |
+|---|---|
+| Mailbox | Dedicated Gmail account. A filter in the main account forwards school senders to it. Read with an app password |
+| App | `hub.py`, standard library only. One pod in namespace `family-hub`, pinned to one worker node, data in a host folder, served on NodePort 30088 |
+| Secrets | Kubernetes Secret `hub-secrets` (mailbox login, model key), created by hand |
+| Config | `config.json` on the control-plane node's clone of this repo, gitignored |
+| Dashboard | Family page (greeting, today, this week) and one page per child (homework, projects, learned this week, looking ahead), fading between pages every 10 minutes |
+| First real run | 2 forwarded newsletters produced 4 items with no failures. Dates used the original message date correctly |
+| Deploy flow | Push to GitHub, `git pull` on the control-plane node with a read-only deploy key, `kubectl apply -k family-hub` |
+
+## Known problems
+
+- **Multi-day events are stored as one day.** Winter break appeared only on its first day.
+- **School-wide events get filed under one child** when they came from that child's newsletter.
+- **Each email is read in isolation.** No awareness of items already stored, so updates and corrections can duplicate, and a series end date mentioned weeks earlier is forgotten.
+- **Extraction may be missing items.** Four items from two newsletters looked low. Not yet compared against the emails by a person.
+- **No way to add, correct or dismiss an item** except a command inside the pod.
+- **The family page has no written highlights**; only child pages have model-written text.
+- **Mail from "log in to view" systems** (grade portals and similar) carries no content to extract.
+
+## Decisions needed
+
+1. **Deployment style.** Keep manual `kubectl apply -k`, or bring back ArgoCD GitOps as in the previous cluster? This changes how the folder and secrets are laid out.
+2. **Where Home Assistant and Docker live.** They are on the halo now. Move them to the cluster or a VM so the halo holds only models and agents?
+3. **The Hermes `family` profile.** Connect it later as a chat front end for the hub, leave it idle, or delete it.
+4. **The display.** Which screen, and landscape or portrait. The layout has only been checked in a small preview.
+5. **Apple Calendar.** Whether to give the app an app-specific password to read iCloud calendars for one-off events.
+6. **Who can open the dashboard.** Open to anyone on the home network today. Add a passcode, or move guests to a separate network?
+7. **Voice route.** Through Home Assistant's voice feature, or the Pi talking straight to the hub.
+8. **Storage and backup.** Data is a folder on one node with no backup. Install a storage class, and decide where backups go.
+9. **Trust in the filter.** School mail is marked read and skips the inbox in the main account, so the dashboard is the only place it surfaces until someone opens that label.
+
+## Steps to finish
+
+In order. Each step is useful without the ones after it.
+
+1. **Check the first run by hand.** Compare the dashboard with the two newsletters: accuracy of summaries, right child, anything missed or invented.
+2. **Extraction update.**
+   - End dates and repeating series (fixes multi-day events and "last week of" cases).
+   - School-wide items filed as family items.
+   - Give the model the already-stored items so it can update instead of duplicate.
+   - Tighten the instructions based on step 1.
+3. **Family-page highlights.** A daily model-written line or two about the coming week: last sessions, first days, deadlines.
+4. **Protected write interface.** Add, correct and dismiss items, with a token. A simple typed form first. Voice and chat both depend on this.
+5. **Apple Calendar** as a second source, if approved in decision 5.
+6. **Chat front end** through the Hermes `family` profile, given only the hub's read and edit abilities (optional).
+7. **Voice.**
+   - Whisper speech-to-text as a service on the halo.
+   - Raspberry Pi with a far-field microphone, wake word detected on the Pi.
+   - Spoken read-back of what was understood, with a spoken cancel.
+8. **Hardening.**
+   - Database backup and a restore test.
+   - Alert when emails fail to process or the model server is unreachable.
+   - Pin the container image by digest; consider a network policy limiting the pod to the mailbox and the model server.
+   - Encrypt Kubernetes Secrets at rest, or accept the current exposure knowingly.
+   - Remove the leftover `~/family-hub` folder on the halo, which still holds the mailbox password.
+   - Reserve the halo's address in the router so it cannot change.
+9. **Wall display.** Kiosk mode on the chosen screen, layout tuned to its size, light and dark behaviour by time of day.
+10. **Two-week trial.** Run it on real mail, review mistakes weekly, adjust the instructions, then stop reading the school label by hand.
+
+## Outside family-hub, not started
+
+- A second, larger model on the halo with model switching (llama-swap).
+- Slack connection and scheduled messages through a separate Hermes profile.
+- Image input for the model (needs its vision file loaded).
+- Moving the Hermes terminal into a container sandbox.
+
+## Handy commands
+
+On the control-plane node:
+
+```bash
+kubectl -n family-hub logs deploy/family-hub
+```
+
+```bash
+kubectl -n family-hub exec deploy/family-hub -- python /app/hub.py list
+```
+
+```bash
+kubectl -n family-hub exec deploy/family-hub -- python /app/hub.py run
+```
+
+To roll out a change: push from the workstation, then on the control-plane node run `git -C ~/homelab pull` and `kubectl apply -k ~/homelab/family-hub`.
