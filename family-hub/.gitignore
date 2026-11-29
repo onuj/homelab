@@ -1,0 +1,6 @@
+# never commit secrets, real family details or data
+.env
+config.json
+hub.db
+api/
+__pycache__/

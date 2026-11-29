@@ -1,0 +1,17 @@
+# Deploy with:  kubectl apply -k .
+# The program, page and settings are packed into a ConfigMap. Its name carries a
+# hash of the contents, so any change to these files rolls out a fresh pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: family-hub
+
+resources:
+  - k8s/deployment.yaml
+  - k8s/service.yaml
+
+configMapGenerator:
+  - name: hub-app
+    files:
+      - hub.py
+      - config.json
+      - index.html=web/index.html

@@ -1,0 +1,24 @@
+{
+  "family": "YOUR_FAMILY_NAME",
+  "children": [
+    {
+      "id": "c1",
+      "name": "Child 1",
+      "detail": "3rd grade",
+      "school": "SCHOOL_NAME",
+      "teachers": [],
+      "accent": "#0a84ff"
+    },
+    {
+      "id": "c2",
+      "name": "Child 2",
+      "detail": "Kindergarten",
+      "school": "SCHOOL_NAME",
+      "teachers": [],
+      "accent": "#bf5af2"
+    }
+  ],
+  "llm": { "base_url": "http://MODEL_SERVER_IP:8080/v1", "model": "qwen3.6" },
+  "mail": { "host": "imap.gmail.com", "folder": "INBOX" },
+  "port": 8088
+}

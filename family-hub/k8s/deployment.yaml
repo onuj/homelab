@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: family-hub
+  labels:
+    app: family-hub
+spec:
+  replicas: 1                 # the database is a single file: never run more than one
+  strategy:
+    type: Recreate            # stop the old pod before starting the new one
+  selector:
+    matchLabels:
+      app: family-hub
+  template:
+    metadata:
+      labels:
+        app: family-hub
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: goku      # the data folder lives on this node
+      automountServiceAccountToken: false # the app has no business talking to the cluster API
+      initContainers:
+        - name: own-data
+          image: python:3.13-slim
+          command: ["sh", "-c", "chown 1000:1000 /data"]
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: hub
+          image: python:3.13-slim
+          command: ["python", "/app/hub.py", "daemon"]
+          env:
+            - name: TZ
+              value: America/New_York
+            - name: HUB_DATA
+              value: /data
+            - name: HUB_INTERVAL
+              value: "600"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          envFrom:
+            - secretRef:
+                name: hub-secrets
+          ports:
+            - containerPort: 8088
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8088
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8088
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: app
+          configMap:
+            name: hub-app
+        - name: data
+          hostPath:
+            path: /var/lib/family-hub
+            type: DirectoryOrCreate

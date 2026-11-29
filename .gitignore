@@ -1,0 +1,12 @@
+# Secrets and real personal values never go in Git
+.env
+.env.*
+*.secret.yaml
+*-secret.yaml
+
+# OS / editor
+.DS_Store
+*.swp
+.vscode/
+.idea/
+.claude/

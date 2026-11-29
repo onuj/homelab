@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Hub</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --bg2: #e8e8ee; --card: rgba(255,255,255,.74);
+    --text: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.08);
+    --accent: #0a84ff; --warn: #c2410c;
+    --shadow: 0 12px 40px rgba(0,0,0,.07);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000; --bg2: #0e0e12; --card: rgba(30,30,32,.74);
+      --text: #f5f5f7; --muted: #a1a1a6; --line: rgba(255,255,255,.1);
+      --warn: #fdba74; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", system-ui, sans-serif;
+    color: var(--text); background: var(--bg);
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  .glow {
+    position: fixed; inset: 0; pointer-events: none; transition: background 1.6s ease;
+    background:
+      radial-gradient(60vw 50vh at 12% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+      radial-gradient(50vw 50vh at 100% 100%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+      linear-gradient(var(--bg), var(--bg2));
+  }
+  .page {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    gap: clamp(16px, 2.4vw, 36px);
+    padding: clamp(20px, 4vw, 72px) clamp(16px, 4vw, 72px) clamp(56px, 6vw, 88px);
+    opacity: 0; visibility: hidden; transform: scale(.985); overflow: auto;
+    transition: opacity 1.4s ease, transform 1.4s ease, visibility 0s 1.4s;
+  }
+  .page.active { opacity: 1; visibility: visible; transform: none; transition: opacity 1.4s ease, transform 1.4s ease; }
+  @media (prefers-reduced-motion: reduce) { .page, .glow { transition: none; } }
+
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+  h1 { font-size: clamp(2rem, 4.6vw, 4.6rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.05; text-wrap: balance; }
+  .sub { color: var(--muted); font-size: clamp(1rem, 1.6vw, 1.6rem); margin-top: .4em; }
+  .clock { font-size: clamp(1.6rem, 3.4vw, 3.4rem); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-align: right; }
+  .clock small { display: block; font-size: .42em; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+
+  .grid { display: grid; gap: clamp(14px, 1.8vw, 28px); flex: 1; min-height: 0; }
+  .grid.two { grid-template-columns: 1fr 1fr; }
+  .grid.three { grid-template-columns: 1fr 1fr 1.15fr; }
+  @media (max-width: 900px) { .grid.two, .grid.three { grid-template-columns: 1fr; } body { overflow: auto; } }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: clamp(18px, 2vw, 30px);
+    padding: clamp(18px, 2.2vw, 34px); box-shadow: var(--shadow);
+    -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4);
+    display: flex; flex-direction: column; min-width: 0;
+  }
+  .card h2 {
+    font-size: clamp(.8rem, 1.05vw, 1.05rem); font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--accent); margin-bottom: clamp(10px, 1.4vw, 22px);
+  }
+  .row { display: flex; gap: clamp(12px, 1.4vw, 22px); align-items: baseline; padding: clamp(9px, 1vw, 15px) 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; padding-top: 0; }
+  .when { flex: 0 0 auto; min-width: 5.2em; font-weight: 600; font-variant-numeric: tabular-nums; font-size: clamp(.95rem, 1.35vw, 1.4rem); }
+  .what { flex: 1; min-width: 0; }
+  .title { font-size: clamp(1.05rem, 1.6vw, 1.7rem); font-weight: 600; letter-spacing: -.01em; }
+  .meta { color: var(--muted); font-size: clamp(.82rem, 1.05vw, 1.1rem); margin-top: .2em; }
+  .chip {
+    flex: 0 0 auto; font-size: clamp(.72rem, .9vw, .95rem); font-weight: 600; padding: .28em .8em; border-radius: 99px;
+    background: color-mix(in srgb, var(--chip, var(--accent)) 16%, transparent); color: var(--chip, var(--accent)); white-space: nowrap;
+  }
+  .chip.review { --chip: var(--warn); }
+  .day { font-size: clamp(.8rem, 1vw, 1.05rem); font-weight: 600; color: var(--muted); margin: clamp(10px, 1.2vw, 18px) 0 .2em; }
+  .day:first-of-type { margin-top: 0; }
+  .empty { color: var(--muted); font-size: clamp(1rem, 1.4vw, 1.4rem); }
+  .tick { flex: 0 0 auto; width: 1.15em; height: 1.15em; border-radius: 50%; border: 2px solid var(--accent); align-self: center; font-size: clamp(1rem, 1.4vw, 1.5rem); }
+  .prose { font-size: clamp(1rem, 1.4vw, 1.45rem); line-height: 1.5; text-wrap: pretty; }
+  .source { color: var(--muted); font-size: clamp(.78rem, .95vw, 1rem); margin-top: auto; padding-top: 1em; }
+  .ahead { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(14px, 2vw, 34px); }
+  @media (max-width: 900px) { .ahead { grid-template-columns: 1fr; } }
+  .ahead h3 { font-size: clamp(.8rem, 1vw, 1.05rem); color: var(--muted); font-weight: 600; margin-bottom: .4em; }
+  .ahead p { font-size: clamp(.98rem, 1.3vw, 1.35rem); line-height: 1.45; text-wrap: pretty; }
+
+  nav { position: fixed; left: 0; right: 0; bottom: clamp(14px, 2vw, 28px); display: flex; justify-content: center; gap: 10px; align-items: center; }
+  nav button {
+    appearance: none; border: 0; cursor: pointer; height: 8px; width: 8px; border-radius: 99px; padding: 0;
+    background: color-mix(in srgb, var(--text) 25%, transparent); transition: width .5s ease, background .5s ease;
+  }
+  nav button.on { width: 34px; background: var(--accent); }
+  nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .badge { position: fixed; top: 12px; right: 16px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="glow" id="glow"></div>
+<main id="pages"></main>
+<nav id="dots" aria-label="Pages"></nav>
+<div class="badge" id="badge"></div>
+
+<script>
+// ---------- settings ----------
+const params = new URLSearchParams(location.search);
+const ROTATE_MS = (Number(params.get("rotate")) || 600) * 1000;   // seconds per page; default 10 minutes
+const REFRESH_MS = 60 * 1000;                                      // how often to re-read data
+const DATA_URL = "api/dashboard.json";
+
+// ---------- sample data (used until the halo serves real data) ----------
+function at(dayOffset, h, m) {
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + dayOffset);
+  if (h != null) d.setHours(h, m || 0);
+  return d.toISOString();
+}
+const SAMPLE = {
+  family: "Sample",
+  children: [
+    { id: "c1", name: "Child 1", detail: "3rd grade", accent: "#0a84ff",
+      homework: [
+        { title: "Reading log: 20 minutes", due: at(0) },
+        { title: "Math worksheet 5.3, multiplication arrays", due: at(1) },
+        { title: "Practise this week's spelling words", due: at(2), review: true }
+      ],
+      projects: [
+        { title: "Habitat diorama", due: at(9), note: "Needs a shoebox, clay and labels" },
+        { title: "Book report: favourite character", due: at(16), note: "One page, with a drawing" }
+      ],
+      learned: { text: "The class began multiplication with arrays and equal groups, and finished the unit on animal habitats with a look at how desert animals stay cool. In writing they practised opening sentences that hook the reader.", source: "Teacher newsletter, sent Friday" },
+      ahead: {
+        now: "Multiplication is new this week, and the diorama has just been assigned.",
+        next: "Spelling test on Friday. The diorama is due in nine days.",
+        help: "Count snacks in rows and columns to make arrays feel familiar. Gather the diorama materials this weekend so it isn't a last-night job."
+      } },
+    { id: "c2", name: "Child 2", detail: "Kindergarten", accent: "#bf5af2",
+      homework: [
+        { title: "Read together for 15 minutes", due: at(0) },
+        { title: "Sight words: the, and, see, like", due: at(2) }
+      ],
+      projects: [
+        { title: "All About Me poster", due: at(6), note: "Bring three family photos" }
+      ],
+      learned: { text: "This week was about the letter M and counting to 20. The class sorted leaves by colour and shape, and learned a song for the winter concert.", source: "Teacher newsletter, sent Thursday" },
+      ahead: {
+        now: "Concert rehearsals are under way and the class is learning its song.",
+        next: "Library books are due tomorrow. The winter concert is on Thursday evening.",
+        help: "Ask for the concert song at dinner, since performing it for family builds confidence. Spot the letter M on signs while you're out."
+      } }
+  ],
+  events: [
+    { title: "Dentist check-up", start: at(0, 15, 30), who: "c1", where: "Family dental office", source: "Appointment email" },
+    { title: "Dinner with grandparents", start: at(0, 18, 0), where: "Home", source: "Apple Calendar" },
+    { title: "Library books due", start: at(1), allDay: true, who: "c2", source: "School email" },
+    { title: "Soccer practice", start: at(2, 16, 0), who: "c1", where: "Community field", source: "Coach email" },
+    { title: "Early release, 12:30 dismissal", start: at(3), allDay: true, source: "School email" },
+    { title: "Winter concert", start: at(4, 18, 30), who: "c2", where: "School gym", source: "School email" },
+    { title: "Play date", start: at(5, 10, 0), who: "c1", source: "Apple Calendar", review: true }
+  ]
+};
+
+// ---------- helpers (all text goes in via textContent, never as HTML) ----------
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const dayDiff = iso => Math.round((startOfDay(iso) - startOfDay(new Date())) / 86400000);
+const timeOf = iso => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const weekday = iso => new Date(iso).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+function dueLabel(iso) {
+  const n = dayDiff(iso);
+  if (n < 0) return "Overdue";
+  if (n === 0) return "Today";
+  if (n === 1) return "Tomorrow";
+  if (n < 7) return new Date(iso).toLocaleDateString([], { weekday: "long" });
+  return "In " + n + " days";
+}
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+function safeColor(c) { return /^#[0-9a-f]{6}$/i.test(c || "") ? c : "#0a84ff"; }
+
+function eventRow(ev, kids) {
+  const row = el("div", "row");
+  row.append(el("div", "when", ev.allDay ? "All day" : timeOf(ev.start)));
+  const what = el("div", "what");
+  what.append(el("div", "title", ev.title));
+  const bits = [ev.where, ev.source].filter(Boolean).join(" · ");
+  if (bits) what.append(el("div", "meta", bits));
+  row.append(what);
+  const kid = kids.find(k => k.id === ev.who);
+  if (kid) { const c = el("span", "chip", kid.name); c.style.setProperty("--chip", safeColor(kid.accent)); row.append(c); }
+  if (ev.review) row.append(el("span", "chip review", "Check date"));
+  return row;
+}
+function card(title) { const c = el("section", "card"); c.append(el("h2", null, title)); return c; }
+function header(title, sub) {
+  const h = el("header");
+  const left = el("div"); left.append(el("h1", null, title)); if (sub) left.append(el("div", "sub", sub));
+  const clock = el("div", "clock"); clock.dataset.clock = "1";
+  h.append(left, clock);
+  return h;
+}
+
+// ---------- pages ----------
+function familyPage(data) {
+  const page = el("article", "page"); page.dataset.accent = "#0a84ff";
+  const head = header("", ""); head.querySelector("h1").dataset.greeting = data.family;
+  head.querySelector("h1").textContent = greeting() + ", " + data.family + " family!";
+  page.append(head);
+
+  const events = [...data.events].sort((a, b) => new Date(a.start) - new Date(b.start));
+  const today = events.filter(e => dayDiff(e.start) === 0);
+  const week = events.filter(e => { const n = dayDiff(e.start); return n >= 1 && n <= 7; });
+
+  const grid = el("div", "grid two");
+  const tc = card("Today's events");
+  if (today.length) today.forEach(e => tc.append(eventRow(e, data.children)));
+  else tc.append(el("p", "empty", "Nothing scheduled today."));
+  const wc = card("This week");
+  if (week.length) {
+    let last = "";
+    week.forEach(e => {
+      const d = weekday(e.start);
+      if (d !== last) { wc.append(el("div", "day", dayDiff(e.start) === 1 ? "Tomorrow" : d)); last = d; }
+      wc.append(eventRow(e, data.children));
+    });
+  } else wc.append(el("p", "empty", "Nothing else this week."));
+  grid.append(tc, wc); page.append(grid);
+  return page;
+}
+
+function childPage(kid) {
+  const page = el("article", "page"); page.dataset.accent = safeColor(kid.accent);
+  page.style.setProperty("--accent", safeColor(kid.accent));
+  page.append(header(kid.name + "'s dashboard", kid.detail));
+
+  const grid = el("div", "grid three");
+  const hw = card("Homework to finish");
+  if (kid.homework && kid.homework.length) kid.homework.forEach(i => {
+    const r = el("div", "row"); r.append(el("span", "tick"));
+    const w = el("div", "what"); w.append(el("div", "title", i.title)); r.append(w);
+    r.append(el("span", "chip", dueLabel(i.due)));
+    if (i.review) r.append(el("span", "chip review", "Check"));
+    hw.append(r);
+  }); else hw.append(el("p", "empty", "All caught up."));
+
+  const pj = card("Projects due");
+  if (kid.projects && kid.projects.length) kid.projects.forEach(i => {
+    const r = el("div", "row");
+    const w = el("div", "what"); w.append(el("div", "title", i.title));
+    if (i.note) w.append(el("div", "meta", i.note));
+    r.append(w, el("span", "chip", dueLabel(i.due)));
+    pj.append(r);
+  }); else pj.append(el("p", "empty", "No projects right now."));
+
+  const ln = card("Learned in school this week");
+  if (kid.learned && kid.learned.text) {
+    ln.append(el("p", "prose", kid.learned.text));
+    if (kid.learned.source) ln.append(el("div", "source", "From: " + kid.learned.source));
+  } else ln.append(el("p", "empty", "No update from school yet this week."));
+  grid.append(hw, pj, ln); page.append(grid);
+
+  if (kid.ahead) {
+    const a = card("Looking ahead"); a.style.flex = "0 0 auto";
+    const g = el("div", "ahead");
+    [["Happening now", kid.ahead.now], ["Coming up", kid.ahead.next], ["Ways to help", kid.ahead.help]].forEach(([t, p]) => {
+      if (!p) return; const d = el("div"); d.append(el("h3", null, t), el("p", null, p)); g.append(d);
+    });
+    a.append(g); page.append(a);
+  }
+  return page;
+}
+
+// ---------- render, rotate, refresh ----------
+const pagesEl = document.getElementById("pages"), dotsEl = document.getElementById("dots"), glow = document.getElementById("glow");
+let current = 0, lastJson = "", rotateTimer = null;
+
+function show(i) {
+  const pages = pagesEl.children; if (!pages.length) return;
+  current = (i + pages.length) % pages.length;
+  [...pages].forEach((p, n) => p.classList.toggle("active", n === current));
+  [...dotsEl.children].forEach((d, n) => { d.classList.toggle("on", n === current); d.setAttribute("aria-current", n === current ? "page" : "false"); });
+  glow.style.setProperty("--accent", pages[current].dataset.accent);
+  clearTimeout(rotateTimer); rotateTimer = setTimeout(() => show(current + 1), ROTATE_MS);
+}
+function render(data) {
+  const json = JSON.stringify(data);
+  if (json === lastJson) return;               // nothing changed: leave the screen alone
+  lastJson = json;
+  const kids = Array.isArray(data.children) ? data.children : [];
+  const safe = { family: data.family || "", children: kids, events: Array.isArray(data.events) ? data.events : [] };
+  const pages = [familyPage(safe), ...kids.map(childPage)];
+  pagesEl.replaceChildren(...pages);
+  dotsEl.replaceChildren(...pages.map((p, n) => {
+    const b = el("button"); b.type = "button";
+    b.setAttribute("aria-label", n === 0 ? "Family page" : kids[n - 1].name + "'s page");
+    b.onclick = () => show(n); return b;
+  }));
+  tick(); show(Math.min(current, pages.length - 1));
+}
+function tick() {
+  const now = new Date();
+  document.querySelectorAll("[data-clock]").forEach(c => {
+    c.replaceChildren(document.createTextNode(now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })),
+      el("small", null, now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })));
+  });
+  document.querySelectorAll("[data-greeting]").forEach(h => { h.textContent = greeting() + ", " + h.dataset.greeting + " family!"; });
+}
+async function refresh() {
+  try {
+    const r = await fetch(DATA_URL, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    render(await r.json());
+    document.getElementById("badge").textContent = "";
+  } catch (e) {
+    render(SAMPLE);
+    document.getElementById("badge").textContent = "Sample data";
+  }
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") show(current + 1);
+  if (e.key === "ArrowLeft") show(current - 1);
+});
+refresh();
+setInterval(refresh, REFRESH_MS);
+setInterval(tick, 20 * 1000);
+</script>
+</body>
+</html>
