@@ -73,7 +73,7 @@ Security) and store it with `halo-ha-token` on the model server, which lists wha
 seen. Put `HA_API_KEY` (`HA_READ_KEY` from `~/.config/caddy/env`) in `hub-secrets` and list the
 weather entity and devices in `config.json`.
 
-Tested against the real agent with a stand-in Home Assistant, not yet against the real one.
+Reading is live against the real Home Assistant. On and off was tested with a stand-in only.
 
 ### What is set up on the model server
 

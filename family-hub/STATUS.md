@@ -127,7 +127,8 @@ Started 2026-12-02. Home Assistant 2026.11.3 runs in Docker on the halo (host ne
 | `hub.py` | Done and deployed. `/api/home` feeds the cards; each question carries weather and device states; on/off is checked by `hub.py`, not left to the model |
 | Dashboard cards | Done and deployed: weather and one card per device on the family page. Hidden while Home Assistant does not answer |
 | Tests | Against the real agent with a stand-in Home Assistant: weather, umbrella, what is playing, is the light on, on and off for lights and screens all worked. Found and fixed on the way: the on/off marker leaking into the spoken reply, a question ("is the light on?") flipping the light, a device with unknown state being switched, and the model saying "off" when asked for "on" |
-| Home Assistant token | Not created. Until it is stored with `halo-ha-token`, nothing can be read and the cards stay hidden |
+| Home Assistant token | Stored on the halo 2026-12-02. Live: the cards show the real weather and both Nest Hubs, and the deployed assistant answered weather and "is it on" questions from real data. Switching a real device on or off has not been tried yet |
+| Proxy headers | Home Assistant refused requests arriving through Caddy until the forwarded headers were stripped on that route |
 | Cluster | `HA_API_KEY` is in `hub-secrets`; `config.json` lists `weather.home` and the two Nest Hubs, with control on |
 
-Next: store the token and check against the real Home Assistant; wake the Apple TV and pair it; get the Wemo switch discovered; add both to `config.json`. Later: shopping list card, where Home Assistant should live (decision 2), and HTTPS for its own page.
+Next: try on/off on a real device; wake the Apple TV and pair it; get the Wemo switch discovered; add both to `config.json`. Later: shopping list card, where Home Assistant should live (decision 2), and HTTPS for its own page.
