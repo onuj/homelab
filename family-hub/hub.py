@@ -18,6 +18,7 @@ import imaplib
 import json
 import os
 import re
+import socket
 import sqlite3
 import ssl
 import sys
@@ -80,6 +81,21 @@ def load_env():
 def load_cfg():
     with open(os.environ.get("HUB_CONFIG", os.path.join(HERE, "config.json"))) as f:
         return json.load(f)
+
+
+def pin_hosts(cfg):
+    """Use the addresses in the config's "hosts" block for those names instead of asking DNS.
+
+    Some home routers refuse to answer for a public name that points at a private address,
+    so a pod cannot look up the model server's name. Certificates are still checked by name."""
+    pins = {str(k).lower(): v for k, v in (cfg.get("hosts") or {}).items()}
+    if not pins:
+        return
+    real = socket.getaddrinfo
+
+    def lookup(host, *args, **kwargs):
+        return real(pins.get(str(host).lower(), host), *args, **kwargs)
+    socket.getaddrinfo = lookup
 
 
 def connect(path=DB_PATH):
@@ -668,6 +684,7 @@ def main():
         print(__doc__)
         return
     cfg = load_cfg()
+    pin_hosts(cfg)
     if cmd == "serve":
         return serve(cfg)
     if cmd == "daemon":

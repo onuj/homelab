@@ -85,7 +85,9 @@ transcription about 0.1 seconds.
    `family` profile's `API_SERVER_KEY`) and `STT_API_KEY` (from `~/.config/caddy/env`).
 5. **Settings.** Add the `assistant` block from `config.example.json` to `config.json`, using
    `halo.YOUR_DOMAIN`. Leave out `stt_url` to offer typing only; leave out the whole block to hide
-   the button. `llm.base_url` can move to `https://halo.YOUR_DOMAIN:8443/v1` too; plain port 8080
+   the button. If the cluster cannot look up the model server's name (some home routers will not
+   answer for a public name that points at a private address), give its address in a `hosts`
+   block: `"hosts": {"halo.YOUR_DOMAIN": "MODEL_SERVER_IP"}`. `llm.base_url` can move to `https://halo.YOUR_DOMAIN:8443/v1` too; plain port 8080
    can then be closed in ufw.
 6. **Roll out:** push, pull on the control-plane node, `kubectl apply -k .`
 7. **A certificate for the dashboard.** Tablets refuse microphone access on a plain `http://`
