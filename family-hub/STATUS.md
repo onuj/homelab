@@ -120,7 +120,7 @@ To roll out a change: push from the workstation, then on the control-plane node 
 
 ## Home Assistant
 
-Started 2026-12-02. Home Assistant 2026.11.3 runs in Docker on the halo (host networking, port 8123, config in `~/homeassistant/config`). It has the weather (`weather.home`), two Nest Hub screens and a shopping list. The Wemo integration is installed but has found no switch. Apple TV pairing failed on 2026-12-02: the TV's address did not answer (probably asleep).
+Started 2026-12-02. Home Assistant 2026.11.3 runs in Docker on the halo (host networking, port 8123, config in `~/homeassistant/config`). It has the weather (`weather.home`), two Nest Hub screens, a shopping list, and since 2026-12-02 an Apple TV 4K and a Wemo 3-way light switch. The Apple TV paired once its current address was entered by hand (the first attempt used an address that did not answer). The Wemo switch appeared after the halo's firewall was opened to it and the integration reloaded.
 
 | Piece | State |
 |---|---|
@@ -131,6 +131,6 @@ Started 2026-12-02. Home Assistant 2026.11.3 runs in Docker on the halo (host ne
 | Home Assistant token | Stored on the halo 2026-12-02. Live: the cards show the real weather and both Nest Hubs, and the deployed assistant answered weather and "is it on" questions from real data. Switching a real device on or off has not been tried yet |
 | Forecast | The assistant gets the next five days, so "what is the weather tomorrow?" and "will it rain this weekend?" work (checked on real data 2026-12-02). The weather card shows tomorrow |
 | Proxy headers | Home Assistant refused requests arriving through Caddy until the forwarded headers were stripped on that route |
-| Cluster | `HA_API_KEY` is in `hub-secrets`; `config.json` lists `weather.home` and the two Nest Hubs, with control on |
+| Cluster | `HA_API_KEY` is in `hub-secrets`; `config.json` lists `weather.home`, the Apple TV, the Wemo switch and the two Nest Hubs, with control on |
 
-Next: try on/off on a real device; wake the Apple TV and pair it; get the Wemo switch discovered; add both to `config.json`. Later: shopping list card, where Home Assistant should live (decision 2), and HTTPS for its own page.
+Next: try on/off by voice on the real Apple TV and Wemo switch; reserve both devices' addresses in the router. Later: a Nest thermostat (needs Google's paid Device Access setup, or Matter if the model supports it), shopping list card, where Home Assistant should live (decision 2), and HTTPS for its own page.
