@@ -42,12 +42,10 @@ profile disabled. It cannot add or change items yet.
 While the wake phrase is on, **every phrase spoken near the tablet is sent to the model server to be
 transcribed.** The button's dot is coloured whenever the microphone is on.
 
-Status (2026-12-02): Hermes and `whisper-server` are running on the model server, and `hub.py`,
-run on a workstation through an SSH tunnel, transcribed spoken test clips, recognised the wake
-phrase and got answers from the `family` profile. The HTTPS front door on the model server is
-written but not started (Caddy is not installed yet), so the cluster cannot reach either service.
-Not yet deployed, and not yet tried on a tablet's microphone. A reply takes 6 to 12 seconds;
-transcription about 0.1 seconds.
+Status (2026-12-02): deployed. In the cluster, `hub.py` transcribed spoken test clips, recognised
+the wake phrase and got answers from the `family` profile about real dashboard data, all over
+HTTPS. A reply takes 6 to 16 seconds; transcription about 0.1 seconds. Not yet tried on a
+tablet's microphone.
 
 ### What is set up on the model server
 
@@ -62,39 +60,39 @@ transcription about 0.1 seconds.
   way: the agent is handed text that came from emails.
 - **Speech-to-text.** whisper.cpp built with Vulkan in `~/whisper.cpp`, model `small.en`, running
   as the user service `whisper-server.service` on `127.0.0.1:8090`.
-- **HTTPS front door (written, not started).** Caddy, as the user service `caddy-halo.service`,
-  will serve `https://halo.YOUR_DOMAIN:8443` with a Let's Encrypt certificate proved through
-  Cloudflare DNS, the way NewsClues does. Nothing is opened to the internet. Config in
-  `~/.config/caddy/Caddyfile`, secrets in `~/.config/caddy/env`. It passes on three things only:
-  `/p/family/*` to Hermes (the default profile is not reachable), `POST /inference` to
-  `whisper-server` and only with the speech key, and `/v1/*` to the model server. The Caddyfile
-  has not been checked by Caddy yet; the setup script validates it before starting.
+- **HTTPS front door.** Caddy, as the user service `caddy-halo.service`, serves port 8443 with
+  Let's Encrypt certificates proved through Cloudflare DNS, the way NewsClues does. Nothing is
+  opened to the internet. Config in `~/.config/caddy/Caddyfile`, secrets in `~/.config/caddy/env`;
+  `halo-https-setup` in `~/.local/bin` installed it. Two names:
+  - `halo.YOUR_DOMAIN`, used by `hub.py`. It passes on three things only: `/p/family/*` to Hermes
+    (the default profile is not reachable), `POST /inference` to `whisper-server` and only with the
+    speech key, and `/v1/*` to the model server.
+  - `hub.YOUR_DOMAIN`, for tablets. It passes everything to the hub pod's own HTTPS port (30443).
+    The pod uses an internal ten-year certificate (Secret `hub-tls`), whose public half Caddy is
+    told to trust (`hub-ca.pem`), so that leg is encrypted and checked as well.
+
+### What is set up in the cluster
+
+- Secret `hub-secrets` holds `ASSISTANT_API_KEY` (the `family` profile's key) and `STT_API_KEY`.
+- `config.json` on the control-plane node has the `assistant` block (see `config.example.json`)
+  and a `hosts` block giving the model server's address: the home router's DNS will not answer
+  for a public name that points at a private address, so the pod cannot look the name up.
+- Leave out `stt_url` to offer typing only; leave out the whole `assistant` block to hide the button.
 
 ### What is left
 
-1. **Cloudflare token.** Create one as in the NewsClues README (Edit zone DNS, your own domain only).
-2. **Start the front door.** On the model server run `halo-https-setup`
-   (`ssh -t halo@halo halo-https-setup`). It downloads Caddy with the Cloudflare DNS plugin from
-   caddyserver.com if missing, asks for the token without showing it, points `halo.YOUR_DOMAIN`
-   at the machine, and starts the service.
-3. **Firewall** (needs sudo on the model server). One rule, for the node that runs the hub:
+1. **Firewall for tablets** (needs sudo on the model server). Port 8443 is open to the hub's node
+   only. Tablets need it too:
    ```bash
-   sudo ufw allow from NODE_IP to any port 8443 proto tcp
+   sudo ufw allow from HOME_NETWORK/24 to any port 8443 proto tcp
    ```
-4. **Keys.** Add two entries to the cluster Secret `hub-secrets`: `ASSISTANT_API_KEY` (the
-   `family` profile's `API_SERVER_KEY`) and `STT_API_KEY` (from `~/.config/caddy/env`).
-5. **Settings.** Add the `assistant` block from `config.example.json` to `config.json`, using
-   `halo.YOUR_DOMAIN`. Leave out `stt_url` to offer typing only; leave out the whole block to hide
-   the button. If the cluster cannot look up the model server's name (some home routers will not
-   answer for a public name that points at a private address), give its address in a `hosts`
-   block: `"hosts": {"halo.YOUR_DOMAIN": "MODEL_SERVER_IP"}`. `llm.base_url` can move to `https://halo.YOUR_DOMAIN:8443/v1` too; plain port 8080
-   can then be closed in ufw.
-6. **Roll out:** push, pull on the control-plane node, `kubectl apply -k .`
-7. **A certificate for the dashboard.** Tablets refuse microphone access on a plain `http://`
-   address. Plan: cert-manager in the cluster with the same kind of Cloudflare token, issuing
-   `hub.YOUR_DOMAIN` into the Secret `hub-tls`; the page is then served on
-   `https://hub.YOUR_DOMAIN:30443`. `hub.py` reads the certificate at start, so the pod must be
-   restarted after each renewal. Typing works without this.
+2. **DNS for tablets.** A tablet that uses the router for DNS cannot look up `hub.YOUR_DOMAIN`
+   for the reason above. Add a local DNS entry for it on the router, or point the tablet at a
+   DNS server that answers.
+3. **Try it on each tablet:** open `https://hub.YOUR_DOMAIN:8443`, add it to the home screen,
+   switch on the wake phrase. Watch for false and missed wake-ups.
+4. **Optional:** move `llm.base_url` to `https://halo.YOUR_DOMAIN:8443/v1` and close plain port
+   8080 in ufw, so the mail pipeline's model calls are encrypted too.
 
 ## Deploy to Kubernetes
 
