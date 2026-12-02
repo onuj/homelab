@@ -523,6 +523,8 @@ function weatherTile(w) {
                 w.rain_chance != null ? "Rain " + Math.round(w.rain_chance) + "%" : w.rain ? "Rain " + w.rain + " " + w.rain_unit : w.rain === 0 ? "No rain" : "",
                 w.humidity != null ? "Humidity " + Math.round(w.humidity) + "%" : ""].filter(Boolean).join(" \u00b7 ");
   if (more) txt.append(el("div", "meta", more));
+  const next = (w.days || []).find(d => dayDiff(d.date + "T12:00:00") === 1);
+  if (next && next.high != null) txt.append(el("div", "meta", "Tomorrow: " + cap(next.condition) + " \u00b7 " + deg(next.high) + (next.low != null ? " / " + deg(next.low) : "")));
   t.append(txt); return t;
 }
 function deviceTile(d) {
@@ -564,7 +566,7 @@ stayAwake();
 // ---------- assistant: wake phrase, tap to talk, or type ----------
 // Speech never leaves the home network: the page cuts out each spoken phrase and posts it to
 // the hub, which has it transcribed and checks whether it began with the wake phrase.
-const A = { name: "", wake: "", voice: false, open: false, want: false, history: [], state: "idle", busy: false, speaking: false,
+const A = { name: "", wake: "", voice: false, voices: [], playing: null, out: null, open: false, want: false, history: [], state: "idle", busy: false, speaking: false,
             ctx: null, stream: null, pre: [], seg: null, segAwake: false, floor: .004, hot: 0, quiet: 0, awakeUntil: 0, idleTimer: null };
 const $ = id => document.getElementById(id);
 const canHear = () => A.voice && window.isSecureContext && navigator.mediaDevices && window.AudioWorkletNode;
@@ -589,7 +591,7 @@ function openSheet() {
 function closeSheet() {
   A.open = false; $("sheet").hidden = true; $("fab").hidden = false; clearTimeout(A.idleTimer);
   A.awakeUntil = 0; if (!A.want) stopListening();
-  if (window.speechSynthesis) speechSynthesis.cancel();
+  stopSpeaking(); A.speaking = false;
   setState("idle"); show(current);
 }
 function say(role, text) {
@@ -600,34 +602,60 @@ function say(role, text) {
 // The tablet's own voices. Names that are male on iPad, macOS, Windows and Samsung, and Google's male voice ids.
 const MALE = /\b(aaron|daniel|arthur|gordon|fred|alex|evan|nathan|reed|rocko|oliver|tom|james|david|mark|guy|ryan|george)\b|(^|[^e])male|x-(iom|iol|tpd|rjs|gbd|aud|ene)\b/i;
 const englishVoices = () => window.speechSynthesis ? speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)) : [];
-function chosenVoice() {
-  let want = ""; try { want = localStorage.getItem("hub.voice") || ""; } catch (e) {}
+// Which voice speaks. "halo:<id>" is a voice made on the model server (the same on every tablet);
+// anything else is one of the tablet's own voices; nothing stored means the first halo voice.
+function voiceChoice() {
+  let want = null; try { want = localStorage.getItem("hub.voice"); } catch (e) {}
+  return want != null ? want : A.voices.length ? "halo:" + A.voices[0].id : "";
+}
+function tabletVoice(want) {
   const all = englishVoices(), picked = all.find(v => v.voiceURI === want);
-  if (picked) return { voice: picked, pitch: MALE.test(picked.name + " " + picked.voiceURI) ? .85 : .8 };
-  const male = ["aaron", "daniel", "arthur", "gordon", "evan", "nathan", "reed", "alex"]      // natural voices first
+  return picked || ["aaron", "daniel", "arthur", "gordon", "evan", "nathan", "reed", "alex"]      // natural voices first
     .map(n => all.find(v => v.name.toLowerCase().split(/\W+/).includes(n))).find(Boolean)
-    || all.find(v => MALE.test(v.name + " " + v.voiceURI));
-  return male ? { voice: male, pitch: .85 } : { voice: null, pitch: .6 };   // no male voice found: deepen the default one
+    || all.find(v => MALE.test(v.name + " " + v.voiceURI)) || null;
 }
 function fillVoices() {
-  const all = englishVoices(), sel = $("aVoice");
-  $("aVoiceRow").hidden = !all.length || !A.voice;
-  let want = ""; try { want = localStorage.getItem("hub.voice") || ""; } catch (e) {}
-  sel.replaceChildren(el("option", null, "Automatic (deep male)"), ...all.map(v => {
-    const o = el("option", null, v.name + " (" + v.lang + ")"); o.value = v.voiceURI; o.selected = v.voiceURI === want; return o;
-  }));
-  sel.firstChild.value = "";
+  const all = englishVoices(), sel = $("aVoice"), want = voiceChoice();
+  $("aVoiceRow").hidden = !A.voice || (!all.length && !A.voices.length);
+  const opt = (label, value) => { const o = el("option", null, label); o.value = value; o.selected = value === want; return o; };
+  sel.replaceChildren(...A.voices.map(v => opt(v.label, "halo:" + v.id)), opt("Tablet voice (automatic)", ""),
+                      ...all.map(v => opt("Tablet: " + v.name, v.voiceURI)));
 }
-function speak(text) {
-  if (!window.speechSynthesis) return setState("idle");
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text), c = chosenVoice();
-  if (c.voice) { u.voice = c.voice; u.lang = c.voice.lang; }
-  u.pitch = c.pitch; u.rate = .95;
-  let timer; const done = () => { clearTimeout(timer); setTimeout(() => { A.speaking = false; if (A.state === "speaking") setState("idle"); }, 400); };
+function speechDone() {
+  clearInterval(A.vizTimer); A.playing = null;
+  setTimeout(() => { A.speaking = false; if (A.state === "speaking") setState("idle"); if (!A.want && !A.open) stopListening(); }, 400);
+}
+function stopSpeaking() {
+  if (A.playing) { try { A.playing.onended = null; A.playing.stop(); } catch (e) {} A.playing = null; }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+}
+async function speak(text) {
+  stopSpeaking(); A.speaking = true;
+  const want = voiceChoice();
+  if (want.startsWith("halo:")) {
+    try {                                                   // the voice from the model server
+      const r = await fetch("api/speak", { method: "POST", headers: { "Content-Type": "application/json" },
+                                           body: JSON.stringify({ text, voice: want.slice(5) }) });
+      if (!r.ok) throw new Error(r.status);
+      const ctx = A.ctx || (A.out = A.out || new (window.AudioContext || window.webkitAudioContext)());
+      if (ctx.state !== "running") await ctx.resume();
+      const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+      const src = ctx.createBufferSource(), meter = ctx.createAnalyser(), wave = new Float32Array(1024);
+      src.buffer = buf; src.playbackRate.value = .95;       // a touch slower and deeper
+      meter.fftSize = 1024; src.connect(meter); meter.connect(ctx.destination);
+      src.onended = speechDone; A.playing = src; setState("speaking");
+      clearInterval(A.vizTimer);                            // the orb follows the real loudness of the voice
+      A.vizTimer = setInterval(() => { meter.getFloatTimeDomainData(wave); let s = 0; for (const x of wave) s += x * x; level(Math.min(1, Math.sqrt(s / wave.length) * 6)); }, 60);
+      src.start(); return;
+    } catch (e) { A.playing = null; }                       // fall back to the tablet's own voice
+  }
+  if (!window.speechSynthesis) return speechDone();
+  const u = new SpeechSynthesisUtterance(text), v = tabletVoice(want);
+  if (v) { u.voice = v; u.lang = v.lang; }
+  let timer; const done = () => { clearTimeout(timer); speechDone(); };
   u.onboundary = () => level(1);      // a kick on each word, where the tablet reports them
   u.onend = u.onerror = done; timer = setTimeout(done, 5000 + text.length * 90);   // some tablets never report the end
-  A.speaking = true; setState("speaking"); speechSynthesis.speak(u);
+  setState("speaking"); speechSynthesis.speak(u);
 }
 async function ask(text, aloud) {
   if (A.busy) return;
@@ -746,7 +774,7 @@ async function initAssistant() {
   let info;
   try { const r = await fetch("api/assistant", { cache: "no-store" }); info = r.ok ? await r.json() : null; } catch (e) {}
   if (!info || !info.enabled) return;
-  A.name = info.name; A.wake = info.wake; A.voice = info.voice;
+  A.name = info.name; A.wake = info.wake; A.voice = info.voice; A.voices = info.voices || [];
   $("aName").textContent = A.name; $("fab").setAttribute("aria-label", "Ask " + A.name);
   $("aLog").dataset.hint = "Ask about today, this week, homework or projects.";
   $("aWakeLabel").textContent = "Listen for \u201c" + A.wake + "\u201d";

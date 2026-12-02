@@ -51,10 +51,10 @@ used on a tablet.
 
 With a `home_assistant` block in `config.json` (see `config.example.json`):
 
-- **Cards on the family page:** today's weather (now, high, low, wind, rain) and one card per
+- **Cards on the family page:** today's weather (now, high, low, wind, rain, and tomorrow) and one card per
   listed device showing on, off, or what a screen is playing. Refreshed every 30 seconds from
   `/api/home`. Nothing is shown while Home Assistant does not answer.
-- **The assistant knows the same things**, read at the moment of asking: "do I need an umbrella?",
+- **The assistant knows the same things** plus the forecast for the next five days, read at the moment of asking: "do I need an umbrella?",
   "what are the kids watching?", "is the hallway light on?". It is told it knows what a screen
   shows but never who is in front of it.
 - **On and off**, when `control` is true: "turn off the living room TV". The agent has no Home
@@ -91,6 +91,13 @@ Reading is live against the real Home Assistant. On and off was tested with a st
   `providers.halo-llama` entry for the local model server with
   `extra_body.chat_template_kwargs.enable_thinking: false`; replies now take about 1 second.
   `reasoning_effort` did not switch it off on llama.cpp.
+- **The voice.** Piper text-to-speech in `~/piper` (its own Python environment, built with the
+  Python that Hermes ships because the system one has no venv), user service `piper-tts.service`
+  on `127.0.0.1:8091`, with four male voices in `~/piper/voices`. About 0.3 seconds per reply.
+  The front door passes on `POST /tts` with the speech key and nothing else of Piper's.
+  `hub.py` relays it as `/api/speak`; the page plays it, and falls back to the tablet's own
+  voice if that fails. The Voice menu in the panel chooses between the voices in
+  `assistant.voices` and the tablet's.
 - **Speech-to-text.** whisper.cpp built with Vulkan in `~/whisper.cpp`, model `small.en`, running
   as the user service `whisper-server.service` on `127.0.0.1:8090`.
 - **HTTPS front door.** Caddy, as the user service `caddy-halo.service`, serves port 8443 with

@@ -19,6 +19,7 @@ Last updated 2026-12-02. Real addresses, names and credentials are deliberately 
 | Hermes `family` profile | Reached at `/p/family/v1` on port 8642. Every tool disabled. Model thinking off (`providers.halo-llama.extra_body`), so replies take about 1 second |
 | Speech-to-text | whisper.cpp (Vulkan) with `small.en`, user service `whisper-server.service`, `127.0.0.1:8090`. About 0.1 seconds per phrase. Transcribed computer-spoken "Hey Sephiroth" clips correctly or closely enough to match |
 | HTTPS front door | Running since 2026-12-02: Caddy as `caddy-halo.service`, port 8443, Let's Encrypt certificates through Cloudflare DNS. `halo.YOUR_DOMAIN` passes on only the `family` agent, transcription (with a key) and the model API. `hub.YOUR_DOMAIN` passes the dashboard to the hub pod's HTTPS port for tablets. Each route was tested from the halo |
+| The voice | Piper text-to-speech as `piper-tts.service` on `127.0.0.1:8091` since 2026-12-02, four male voices, about 0.3 seconds per reply, reached through the front door at `/tts` with the speech key. Replaced the tablets' own voices, which sounded poor. Chosen per tablet in the panel's Voice menu. Not yet heard on a tablet |
 | Firewall | Port 8443 is open to the hub's node only. Tablets cannot reach it until a rule for the home network is added (sudo) |
 | Backups of changed files | `.env.bak-20261202-095513` and `config.yaml.bak-20261202-095513` in `~/.hermes` and `~/.hermes/profiles/family` |
 | Docker, Home Assistant | Installed on the halo; Home Assistant is set up with a local calendar but is not used by family-hub |
@@ -128,6 +129,7 @@ Started 2026-12-02. Home Assistant 2026.11.3 runs in Docker on the halo (host ne
 | Dashboard cards | Done and deployed: weather and one card per device on the family page. Hidden while Home Assistant does not answer |
 | Tests | Against the real agent with a stand-in Home Assistant: weather, umbrella, what is playing, is the light on, on and off for lights and screens all worked. Found and fixed on the way: the on/off marker leaking into the spoken reply, a question ("is the light on?") flipping the light, a device with unknown state being switched, and the model saying "off" when asked for "on" |
 | Home Assistant token | Stored on the halo 2026-12-02. Live: the cards show the real weather and both Nest Hubs, and the deployed assistant answered weather and "is it on" questions from real data. Switching a real device on or off has not been tried yet |
+| Forecast | The assistant gets the next five days, so "what is the weather tomorrow?" and "will it rain this weekend?" work (checked on real data 2026-12-02). The weather card shows tomorrow |
 | Proxy headers | Home Assistant refused requests arriving through Caddy until the forwarded headers were stripped on that route |
 | Cluster | `HA_API_KEY` is in `hub-secrets`; `config.json` lists `weather.home` and the two Nest Hubs, with control on |
 

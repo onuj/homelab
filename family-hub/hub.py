@@ -564,13 +564,21 @@ def _weather(env, cfg, entity):
            "temp": _num(at.get("temperature")), "unit": _clean(at.get("temperature_unit"), 4) or "°",
            "humidity": _num(at.get("humidity")), "wind": _num(at.get("wind_speed")),
            "wind_unit": _clean(at.get("wind_speed_unit"), 8), "high": None, "low": None,
-           "rain_chance": None, "rain": None, "rain_unit": _clean(at.get("precipitation_unit"), 6)}
+           "rain_chance": None, "rain": None, "rain_unit": _clean(at.get("precipitation_unit"), 6), "days": []}
     try:                                   # today's high, low and rain come from the daily forecast
         got = ha_call(env, cfg, "POST", "/services/weather/get_forecasts?return_response",
                       {"entity_id": entity, "type": "daily"})
-        today = got["service_response"][entity]["forecast"][0]
-        out.update(high=_num(today.get("temperature")), low=_num(today.get("templow")),
-                   rain_chance=_num(today.get("precipitation_probability")), rain=_num(today.get("precipitation")))
+        for f in got["service_response"][entity]["forecast"][:6]:
+            day = dt.datetime.fromisoformat(str(f.get("datetime"))).astimezone().date()
+            out["days"].append({
+                "date": day.isoformat(), "name": day.strftime("%A"),
+                "condition": _clean(f.get("condition"), 30).replace("partlycloudy", "partly cloudy").replace("-", " "),
+                "high": _num(f.get("temperature")), "low": _num(f.get("templow")),
+                "rain_chance": _num(f.get("precipitation_probability")), "rain": _num(f.get("precipitation")),
+                "wind": _num(f.get("wind_speed"))})
+        today = next((d for d in out["days"] if d["date"] == dt.date.today().isoformat()), None)
+        if today:
+            out.update(high=today["high"], low=today["low"], rain_chance=today["rain_chance"], rain=today["rain"])
     except (urllib.error.URLError, OSError, KeyError, IndexError, ValueError, TypeError):
         pass
     return out
@@ -614,7 +622,19 @@ def home_text(home, control):
                 f"wind {w['wind']:g} {w['wind_unit']}" if w["wind"] is not None else "",
                 f"chance of rain {w['rain_chance']:g}%" if w["rain_chance"] is not None else "",
                 f"rain expected {w['rain']:g} {w['rain_unit']}" if w["rain"] else ""]
-        lines.append("Weather today: " + ", ".join(b for b in bits if b))
+        lines.append("Weather right now and today: " + ", ".join(b for b in bits if b))
+        tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+        ahead = [d for d in w.get("days", []) if d["date"] > dt.date.today().isoformat()]
+        if ahead:
+            lines.append("Forecast for the coming days:")
+        for d in ahead:
+            bits = [d["condition"], f"high {d['high']:g}" if d["high"] is not None else "",
+                    f"low {d['low']:g}" if d["low"] is not None else "",
+                    f"wind {d['wind']:g} {w['wind_unit']}" if d["wind"] is not None else "",
+                    f"chance of rain {d['rain_chance']:g}%" if d["rain_chance"] is not None else "",
+                    f"rain {d['rain']:g} {w['rain_unit']}" if d["rain"] else "no rain" if d["rain"] == 0 else ""]
+            lines.append(f"- {d['name']} {d['date']}{' (tomorrow)' if d['date'] == tomorrow else ''}: "
+                         + ", ".join(b for b in bits if b))
     if home["devices"]:
         lines.append("Devices (id | name | state):")
         for d in home["devices"]:
@@ -658,6 +678,25 @@ def run_actions(env, cfg, question, reply):
     if any(not d["ok"] for d in done):
         reply += " That did not go through."
     return reply, done
+
+
+def voices(cfg):
+    """The halo voices the page may ask for: {voice id: label}."""
+    a = assistant_cfg(cfg) or {}
+    return {str(k): str(v)[:30] for k, v in (a.get("voices") or {}).items()
+            if re.fullmatch(r"[A-Za-z0-9_\-]+", str(k))} if a.get("tts_url") else {}
+
+
+def synthesize(env, cfg, text, voice):
+    """Turn a reply into a WAV with the text-to-speech service (Piper) on the model server."""
+    req = urllib.request.Request(
+        assistant_cfg(cfg)["tts_url"], data=json.dumps({"text": text, "voice": voice}).encode(),
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + env.get("STT_API_KEY", "")})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        wav = resp.read(8_000_000)
+    if wav[:4] != b"RIFF":
+        raise ValueError("the speech service did not return audio")
+    return wav
 
 
 def assistant_prompt(env, cfg):
@@ -774,6 +813,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/assistant":
             a = assistant_cfg(self.cfg)
             self._json(200, {"enabled": bool(a), "voice": bool(a and a.get("stt_url")),
+                             "voices": [{"id": k, "label": v} for k, v in voices(self.cfg).items()],
                              "name": (a or {}).get("name", "Assistant"),
                              "wake": (a or {}).get("wake", "")})
         else:
@@ -785,7 +825,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path, _, query = self.path.partition("?")
         a = assistant_cfg(self.cfg)
-        if path not in ("/api/ask", "/api/listen") or not a:
+        if path not in ("/api/ask", "/api/listen", "/api/speak") or not a:
             return self._send(404, "text/plain", b"not found")
         origin = self.headers.get("Origin")
         if origin and origin.split("://", 1)[-1] != self.headers.get("Host"):
@@ -811,6 +851,12 @@ class Handler(BaseHTTPRequestHandler):
             if "json" not in self.headers.get("Content-Type", ""):
                 return self._json(415, {"error": "expected JSON"})
             data = json.loads(body)
+            if path == "/api/speak":
+                known, text = voices(self.cfg), _clean(data.get("text"), 1500)
+                voice = data.get("voice") if data.get("voice") in known else next(iter(known), None)
+                if not voice or not text:
+                    return self._json(404, {"error": "speech is not configured"})
+                return self._send(200, "audio/wav", synthesize(self.env, self.cfg, text, voice))
             text = str(data.get("text", "")).strip()[:MAX_QUESTION]
             if not text:
                 return self._json(400, {"error": "empty question"})

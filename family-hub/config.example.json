@@ -26,7 +26,9 @@
     "persona": "Sephiroth from Final Fantasy VII, now watching over this household: calm, aloof and grandly self-assured, with dry menace played for laughs. Cloud is your old rival; Jenova, the Ancients, the Planet and the Lifestream are your own history. You treat homework and school events with the gravity of destiny. Facts from the dashboard are given exactly, in your voice.",
     "base_url": "https://MODEL_SERVER_NAME:8443/p/family/v1",
     "model": "family",
-    "stt_url": "https://MODEL_SERVER_NAME:8443/inference"
+    "stt_url": "https://MODEL_SERVER_NAME:8443/inference",
+    "tts_url": "https://MODEL_SERVER_NAME:8443/tts",
+    "voices": { "en_US-ryan-high": "Ryan", "en_US-norman-medium": "Norman", "en_US-joe-medium": "Joe", "en_GB-alan-medium": "Alan (British)" }
   },
   "home_assistant": {
     "base_url": "https://MODEL_SERVER_NAME:8443/ha",
