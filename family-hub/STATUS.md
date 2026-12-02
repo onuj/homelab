@@ -1,6 +1,6 @@
 # family-hub: status and plan
 
-Last updated 2026-11-29. Real addresses, names and credentials are deliberately left out of this file.
+Last updated 2026-12-02. Real addresses, names and credentials are deliberately left out of this file.
 
 ## Where things stand
 
@@ -15,7 +15,12 @@ Last updated 2026-11-29. Real addresses, names and credentials are deliberately 
 | Model | Qwen3.6 35B-A3B, Q4_K_M, 131K context, about 63 tokens per second |
 | Access | Port 8080, home network only (ufw), API key required |
 | Hermes Agent | v0.23.5 installed. Default profile is a local terminal assistant. Telemetry is off in config and the telemetry hosts are blocked in `/etc/hosts` |
-| Hermes `family` profile | Exists with every tool disabled. Not connected to anything |
+| Hermes API server | Switched on 2026-12-02 on the shared gateway, `127.0.0.1:8642` (reachable from the halo only). Each profile has its own key. `platform_toolsets.api_server` is `[]` on the default and `family` profiles, so no tools are available over HTTP; checked with `/v1/toolsets` and a failed attempt to run a command |
+| Hermes `family` profile | Reached at `/p/family/v1` on port 8642. Every tool disabled. Answered test questions from the hub's relay on 2026-12-02 in 6 to 12 seconds |
+| Speech-to-text | whisper.cpp (Vulkan) with `small.en`, user service `whisper-server.service`, `127.0.0.1:8090`. About 0.1 seconds per phrase. Transcribed computer-spoken "Hey Sephiroth" clips correctly or closely enough to match |
+| HTTPS front door | Written 2026-12-02, not started. Caddy as `caddy-halo.service` will serve `https://halo.YOUR_DOMAIN:8443` with a Let's Encrypt certificate (Cloudflare DNS), passing on only the `family` agent, transcription (with a key) and the model API. Caddy is not installed: the script `halo-https-setup` on the halo installs it, takes the Cloudflare token, sets the DNS record and starts it. The Caddyfile has not been validated |
+| Firewall | Port 8443 is not open in ufw. One rule for the hub's node is needed (sudo) |
+| Backups of changed files | `.env.bak-20261202-095513` and `config.yaml.bak-20261202-095513` in `~/.hermes` and `~/.hermes/profiles/family` |
 | Docker, Home Assistant | Installed on the halo; Home Assistant is set up with a local calendar but is not used by family-hub |
 
 ### family-hub
@@ -27,6 +32,8 @@ Last updated 2026-11-29. Real addresses, names and credentials are deliberately 
 | Secrets | Kubernetes Secret `hub-secrets` (mailbox login, model key), created by hand |
 | Config | `config.json` on the control-plane node's clone of this repo, gitignored |
 | Dashboard | Family page (greeting, today, this week) and one page per child (homework, projects, learned this week, looking ahead), fading between pages every 10 minutes |
+| Tablet layout | Written 2026-12-02, not deployed. Swipe and tap navigation, home-screen install. Checked in a browser at iPad 10 and Galaxy Tab S10 sizes, both orientations, on sample data; not yet on a real tablet |
+| "Hey Sephiroth" | Written 2026-12-02, not deployed. Wake phrase, tap to talk and typed questions, relayed by `hub.py`. Tested from a workstation against the real Hermes profile and `whisper-server` through an SSH tunnel. Left to do: start the HTTPS front door, one firewall rule, two keys in the Secret, the settings block, roll-out, and a certificate for the dashboard (see README) |
 | First real run | 2 forwarded newsletters produced 4 items with no failures. Dates used the original message date correctly |
 | Deploy flow | Push to GitHub, `git pull` on the control-plane node with a read-only deploy key, `kubectl apply -k family-hub` |
 
@@ -44,11 +51,12 @@ Last updated 2026-11-29. Real addresses, names and credentials are deliberately 
 
 1. **Deployment style.** Keep manual `kubectl apply -k`, or bring back ArgoCD GitOps as in the previous cluster? This changes how the folder and secrets are laid out.
 2. **Where Home Assistant and Docker live.** They are on the halo now. Move them to the cluster or a VM so the halo holds only models and agents?
-3. **The Hermes `family` profile.** Connect it later as a chat front end for the hub, leave it idle, or delete it.
+3. **The Hermes `family` profile.** Decided 2026-12-02: connect it as the dashboard's "Sephiroth" assistant, read-only.
 4. **The display.** Which screen, and landscape or portrait. The layout has only been checked in a small preview.
 5. **Apple Calendar.** Whether to give the app an app-specific password to read iCloud calendars for one-off events.
 6. **Who can open the dashboard.** Open to anyone on the home network today. Add a passcode, or move guests to a separate network?
-7. **Voice route.** Through Home Assistant's voice feature, or the Pi talking straight to the hub.
+7. **Voice route.** The tablet's own microphone now talks to the hub (wake phrase checked on the model server by transcription). Still open: whether to add the Pi with a far-field microphone, or Home Assistant's voice feature, for rooms without a tablet.
+10. **Certificate for HTTPS.** Decided 2026-12-02: Let's Encrypt certificates under your own domain, proved through Cloudflare DNS, for both the halo (`halo.YOUR_DOMAIN`, by Caddy) and the dashboard (`hub.YOUR_DOMAIN`, planned with cert-manager).
 8. **Storage and backup.** Data is a folder on one node with no backup. Install a storage class, and decide where backups go.
 9. **Trust in the filter.** School mail is marked read and skips the inbox in the main account, so the dashboard is the only place it surfaces until someone opens that label.
 
@@ -65,11 +73,13 @@ In order. Each step is useful without the ones after it.
 3. **Family-page highlights.** A daily model-written line or two about the coming week: last sessions, first days, deadlines.
 4. **Protected write interface.** Add, correct and dismiss items, with a token. A simple typed form first. Voice and chat both depend on this.
 5. **Apple Calendar** as a second source, if approved in decision 5.
-6. **Chat front end** through the Hermes `family` profile, given only the hub's read and edit abilities (optional).
-7. **Voice.**
-   - Whisper speech-to-text as a service on the halo.
-   - Raspberry Pi with a far-field microphone, wake word detected on the Pi.
-   - Spoken read-back of what was understood, with a spoken cancel.
+6. **Chat front end** through the Hermes `family` profile. The page and the hub relay are written (read-only) and the profile's API server is on. To do: start the HTTPS front door on the halo, open port 8443 to the hub's node, add the keys to the Secret, add the settings block, roll out.
+7. **Voice.** The page and the hub relay are written. To do:
+   - Whisper is installed and running; it is reached through the HTTPS front door.
+   - A certificate for the dashboard so the tablets can use HTTPS: cert-manager with Cloudflare DNS, name `hub.YOUR_DOMAIN`.
+   - Try the wake phrase on each tablet in the real room: false wake-ups, missed wake-ups, distance.
+   - Spoken read-back of what was understood, with a spoken cancel (needed once the agent can edit items).
+   - Optional: Raspberry Pi with a far-field microphone.
 8. **Hardening.**
    - Database backup and a restore test.
    - Alert when emails fail to process or the model server is unreachable.
@@ -104,3 +114,7 @@ kubectl -n family-hub exec deploy/family-hub -- python /app/hub.py run
 ```
 
 To roll out a change: push from the workstation, then on the control-plane node run `git -C ~/homelab pull` and `kubectl apply -k ~/homelab/family-hub`.
+
+## After the assistant is deployed
+
+- Home Assistant deep dive, starting with the Apple TV integration so the assistant can answer "what are the kids watching?". Plan: `hub.py` reads the now-playing state from Home Assistant and hands it to the agent as data; the agent gets no Home Assistant tools.

@@ -18,7 +18,14 @@
       "accent": "#bf5af2"
     }
   ],
-  "llm": { "base_url": "http://MODEL_SERVER_IP:8080/v1", "model": "qwen3.6" },
+  "llm": { "base_url": "https://MODEL_SERVER_NAME:8443/v1", "model": "qwen3.6" },
   "mail": { "host": "imap.gmail.com", "folder": "INBOX" },
+  "assistant": {
+    "name": "Sephiroth",
+    "wake": "Hey Sephiroth",
+    "base_url": "https://MODEL_SERVER_NAME:8443/p/family/v1",
+    "model": "family",
+    "stt_url": "https://MODEL_SERVER_NAME:8443/inference"
+  },
   "port": 8088
 }

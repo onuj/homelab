@@ -15,3 +15,6 @@ configMapGenerator:
       - hub.py
       - config.json
       - index.html=web/index.html
+      - voice-worklet.js=web/voice-worklet.js
+      - manifest.webmanifest=web/manifest.webmanifest
+      - icon.svg=web/icon.svg

@@ -43,11 +43,16 @@ spec:
               value: "1"
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
+            - name: HUB_TLS_CERT          # used only when the hub-tls Secret exists
+              value: /tls/tls.crt
+            - name: HUB_TLS_KEY
+              value: /tls/tls.key
           envFrom:
             - secretRef:
                 name: hub-secrets
           ports:
             - containerPort: 8088
+            - containerPort: 8443       # HTTPS, served only when the hub-tls Secret exists
           readinessProbe:
             httpGet:
               path: /healthz
@@ -79,7 +84,14 @@ spec:
               readOnly: true
             - name: data
               mountPath: /data
+            - name: tls
+              mountPath: /tls
+              readOnly: true
       volumes:
+        - name: tls
+          secret:
+            secretName: hub-tls
+            optional: true            # without it the page is served over plain HTTP only
         - name: app
           configMap:
             name: hub-app

@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Family Hub">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>Family Hub</title>
 <style>
   :root {
@@ -19,11 +27,15 @@
     }
   }
   * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", system-ui, sans-serif;
     color: var(--text); background: var(--bg);
     -webkit-font-smoothing: antialiased; overflow: hidden;
+    /* a wall tablet is touched, not read with a cursor: no text selection, tap flash or pull-to-refresh */
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
   }
   .glow {
     position: fixed; inset: 0; pointer-events: none; transition: background 1.6s ease;
@@ -35,7 +47,12 @@
   .page {
     position: absolute; inset: 0; display: flex; flex-direction: column;
     gap: clamp(16px, 2.4vw, 36px);
-    padding: clamp(20px, 4vw, 72px) clamp(16px, 4vw, 72px) clamp(56px, 6vw, 88px);
+    padding:
+      max(clamp(20px, 4vw, 72px), env(safe-area-inset-top))
+      max(clamp(16px, 4vw, 72px), env(safe-area-inset-right))
+      calc(clamp(64px, 6vw, 88px) + env(safe-area-inset-bottom))
+      max(clamp(16px, 4vw, 72px), env(safe-area-inset-left));
+    touch-action: pan-y; overscroll-behavior: contain;   /* scroll up and down; sideways swipes change page */
     opacity: 0; visibility: hidden; transform: scale(.985); overflow: auto;
     transition: opacity 1.4s ease, transform 1.4s ease, visibility 0s 1.4s;
   }
@@ -51,7 +68,13 @@
   .grid { display: grid; gap: clamp(14px, 1.8vw, 28px); flex: 1; min-height: 0; }
   .grid.two { grid-template-columns: 1fr 1fr; }
   .grid.three { grid-template-columns: 1fr 1fr 1.15fr; }
-  @media (max-width: 900px) { .grid.two, .grid.three { grid-template-columns: 1fr; } body { overflow: auto; } }
+  @media (max-width: 900px) { .grid.two, .grid.three { grid-template-columns: 1fr; } }
+  /* a 10 to 11 inch tablet held upright (about 750 to 830 px wide): homework and projects side by side */
+  @media (min-width: 600px) and (max-width: 900px) {
+    .grid.three { grid-template-columns: 1fr 1fr; }
+    .grid.three > :last-child { grid-column: 1 / -1; }
+    .grid { flex: 0 0 auto; }
+  }
 
   .card {
     background: var(--card); border: 1px solid var(--line); border-radius: clamp(18px, 2vw, 30px);
@@ -81,18 +104,74 @@
   .prose { font-size: clamp(1rem, 1.4vw, 1.45rem); line-height: 1.5; text-wrap: pretty; }
   .source { color: var(--muted); font-size: clamp(.78rem, .95vw, 1rem); margin-top: auto; padding-top: 1em; }
   .ahead { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(14px, 2vw, 34px); }
-  @media (max-width: 900px) { .ahead { grid-template-columns: 1fr; } }
+  @media (max-width: 599px) { .ahead { grid-template-columns: 1fr; } }
   .ahead h3 { font-size: clamp(.8rem, 1vw, 1.05rem); color: var(--muted); font-weight: 600; margin-bottom: .4em; }
   .ahead p { font-size: clamp(.98rem, 1.3vw, 1.35rem); line-height: 1.45; text-wrap: pretty; }
 
-  nav { position: fixed; left: 0; right: 0; bottom: clamp(14px, 2vw, 28px); display: flex; justify-content: center; gap: 10px; align-items: center; }
+  nav {
+    position: fixed; left: 0; right: 0; bottom: calc(clamp(2px, .8vw, 12px) + env(safe-area-inset-bottom));
+    display: flex; justify-content: center; align-items: center; pointer-events: none;
+  }
+  /* each dot sits in a 44 px target so a finger can hit it */
   nav button {
-    appearance: none; border: 0; cursor: pointer; height: 8px; width: 8px; border-radius: 99px; padding: 0;
+    appearance: none; border: 0; background: none; cursor: pointer; padding: 0 5px; height: 44px; min-width: 30px;
+    display: grid; place-items: center; pointer-events: auto; touch-action: manipulation;
+  }
+  nav button::before {
+    content: ""; height: 8px; width: 8px; border-radius: 99px;
     background: color-mix(in srgb, var(--text) 25%, transparent); transition: width .5s ease, background .5s ease;
   }
-  nav button.on { width: 34px; background: var(--accent); }
-  nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-  .badge { position: fixed; top: 12px; right: 16px; font-size: 12px; color: var(--muted); }
+  nav button.on::before { width: 34px; background: var(--accent); }
+  nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -8px; border-radius: 12px; }
+  .badge { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); font-size: 12px; color: var(--muted); }
+
+  /* ---------- assistant ---------- */
+  .fab {
+    position: fixed; right: max(clamp(12px, 1.6vw, 24px), env(safe-area-inset-right));
+    bottom: calc(clamp(6px, 1vw, 16px) + env(safe-area-inset-bottom));
+    width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line); background: var(--card);
+    -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); box-shadow: var(--shadow);
+    display: grid; place-items: center; cursor: pointer; padding: 0; touch-action: manipulation;
+  }
+  .fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .orb { width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--text) 35%, transparent); transition: background .3s, transform .3s; }
+  /* the orb is coloured whenever the microphone is on */
+  .fab[data-mic="on"] .orb { background: var(--accent); }
+  .fab[data-state="hearing"] .orb { transform: scale(1.25); }
+  .fab[data-state="awake"] .orb, .fab[data-state="thinking"] .orb, .fab[data-state="speaking"] .orb { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.35); opacity: .6; } }
+  @media (prefers-reduced-motion: reduce) { .orb { animation: none !important; } }
+
+  .sheet {
+    position: fixed; z-index: 2; right: max(clamp(12px, 1.6vw, 24px), env(safe-area-inset-right));
+    bottom: calc(clamp(6px, 1vw, 16px) + env(safe-area-inset-bottom));
+    width: min(440px, calc(100vw - 24px)); max-height: min(560px, calc(100dvh - 48px));
+    display: flex; flex-direction: column; gap: 12px; padding: 18px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 26px; box-shadow: 0 20px 60px rgba(0,0,0,.25);
+  }
+  .sheet header { align-items: center; flex-wrap: nowrap; gap: 12px; }
+  .sheet header strong { font-size: 1.15rem; display: block; }
+  .sheet header span { color: var(--muted); font-size: .9rem; }
+  .sheet button, .sheet input[type=text] { font: inherit; color: inherit; touch-action: manipulation; }
+  .x { appearance: none; border: 0; background: color-mix(in srgb, var(--text) 8%, transparent); width: 44px; height: 44px; border-radius: 50%; font-size: 1.4rem; line-height: 1; cursor: pointer; flex: 0 0 auto; }
+  .log { flex: 1; min-height: 60px; overflow: auto; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
+  .log:empty::before { content: attr(data-hint); color: var(--muted); }
+  .log p { max-width: 88%; padding: .55em .9em; border-radius: 18px; font-size: 1.05rem; line-height: 1.4; -webkit-user-select: text; user-select: text; }
+  .log .user { align-self: flex-end; background: var(--accent); color: #fff; }
+  .log .assistant { align-self: flex-start; background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .log .note { align-self: center; color: var(--muted); font-size: .9rem; padding: 0; }
+  .sheet form { display: flex; gap: 8px; }
+  .sheet input[type=text] {
+    flex: 1; min-width: 0; height: 48px; padding: 0 16px; border-radius: 24px; border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--text) 5%, transparent); font-size: 16px;   /* 16 px stops iOS zooming in */
+    -webkit-user-select: text; user-select: text;
+  }
+  .sheet form button { appearance: none; border: 0; height: 48px; min-width: 48px; padding: 0 16px; border-radius: 24px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+  .sheet form button.mic { padding: 0; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); display: grid; place-items: center; }
+  .sheet form button:disabled { opacity: .4; }
+  .wake { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 1rem; }
+  .wake input { width: 24px; height: 24px; accent-color: var(--accent); }
+  .sheet .hint { color: var(--muted); font-size: .85rem; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -100,6 +179,24 @@
 <main id="pages"></main>
 <nav id="dots" aria-label="Pages"></nav>
 <div class="badge" id="badge"></div>
+
+<button class="fab" id="fab" type="button" hidden aria-label="Ask the assistant"><span class="orb"></span></button>
+<section class="sheet" id="sheet" hidden aria-label="Assistant">
+  <header>
+    <div><strong id="aName"></strong><span id="aStatus" aria-live="polite"></span></div>
+    <button class="x" type="button" id="aClose" aria-label="Close">&times;</button>
+  </header>
+  <div class="log" id="aLog" aria-live="polite"></div>
+  <form id="aForm">
+    <input id="aText" type="text" autocomplete="off" enterkeyhint="send" maxlength="500" placeholder="Type a question" aria-label="Question">
+    <button class="mic" type="button" id="aMic" aria-label="Tap to talk">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+    <button type="submit">Ask</button>
+  </form>
+  <label class="wake" id="aWakeRow"><input type="checkbox" id="aWake"><span id="aWakeLabel"></span></label>
+  <p class="hint" id="aNote" hidden></p>
+</section>
 
 <script>
 // ---------- settings ----------
@@ -286,7 +383,8 @@ function show(i) {
   [...pages].forEach((p, n) => p.classList.toggle("active", n === current));
   [...dotsEl.children].forEach((d, n) => { d.classList.toggle("on", n === current); d.setAttribute("aria-current", n === current ? "page" : "false"); });
   glow.style.setProperty("--accent", pages[current].dataset.accent);
-  clearTimeout(rotateTimer); rotateTimer = setTimeout(() => show(current + 1), ROTATE_MS);
+  clearTimeout(rotateTimer);
+  if (!A.open) rotateTimer = setTimeout(() => show(current + 1), ROTATE_MS);   // hold the page while someone is asking
 }
 function render(data) {
   const json = JSON.stringify(data);
@@ -326,6 +424,208 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") show(current + 1);
   if (e.key === "ArrowLeft") show(current - 1);
 });
+
+// ---------- touch: swipe between pages, keep the screen awake ----------
+let swipe = null;
+pagesEl.addEventListener("pointerdown", e => { swipe = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+pagesEl.addEventListener("pointerup", e => {
+  if (!swipe || swipe.id !== e.pointerId) return;
+  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) show(current + (dx < 0 ? 1 : -1));
+});
+pagesEl.addEventListener("pointercancel", () => { swipe = null; });
+async function stayAwake() {     // only works on the HTTPS address; otherwise set the tablet's own screen timeout
+  try { if (navigator.wakeLock && document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { stayAwake(); if (document.visibilityState === "visible") resumeListening(); });
+stayAwake();
+
+// ---------- assistant: wake phrase, tap to talk, or type ----------
+// Speech never leaves the home network: the page cuts out each spoken phrase and posts it to
+// the hub, which has it transcribed and checks whether it began with the wake phrase.
+const A = { name: "", wake: "", voice: false, open: false, want: false, history: [], state: "idle", busy: false, speaking: false,
+            ctx: null, stream: null, pre: [], seg: null, segAwake: false, floor: .004, hot: 0, quiet: 0, awakeUntil: 0, idleTimer: null };
+const $ = id => document.getElementById(id);
+const canHear = () => A.voice && window.isSecureContext && navigator.mediaDevices && window.AudioWorkletNode;
+const awake = () => Date.now() < A.awakeUntil;
+
+function setState(s) {
+  A.state = s;
+  $("fab").dataset.state = s; $("fab").dataset.mic = A.ctx ? "on" : "off";
+  $("aStatus").textContent = { hearing: "Hearing\u2026", awake: "Go ahead, I\u2019m listening", thinking: "Thinking\u2026", speaking: "Speaking" }[s]
+    || (A.ctx && A.want ? "Listening for \u201c" + A.wake + "\u201d" : "");
+}
+function touchIdle() {           // a wall display should go back to its pages by itself
+  clearTimeout(A.idleTimer); A.idleTimer = setTimeout(closeSheet, 60000);
+}
+function openSheet() {
+  if (!A.open) { A.open = true; $("sheet").hidden = false; $("fab").hidden = true; clearTimeout(rotateTimer); }
+  touchIdle();
+}
+function closeSheet() {
+  A.open = false; $("sheet").hidden = true; $("fab").hidden = false; clearTimeout(A.idleTimer);
+  A.awakeUntil = 0; if (!A.want) stopListening();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  setState("idle"); show(current);
+}
+function say(role, text) {
+  const p = el("p", role, text), log = $("aLog");
+  log.append(p); while (log.children.length > 30) log.firstChild.remove();
+  log.scrollTop = log.scrollHeight; touchIdle();
+}
+function speak(text) {
+  if (!window.speechSynthesis) return setState("idle");
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  let timer; const done = () => { clearTimeout(timer); setTimeout(() => { A.speaking = false; if (A.state === "speaking") setState("idle"); }, 400); };
+  u.onend = u.onerror = done; timer = setTimeout(done, 5000 + text.length * 90);   // some tablets never report the end
+  A.speaking = true; setState("speaking"); speechSynthesis.speak(u);
+}
+async function ask(text, aloud) {
+  if (A.busy) return;
+  A.busy = true; openSheet(); say("user", text); setState("thinking");
+  try {
+    const r = await fetch("api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify({ text, history: A.history }) });
+    const d = await r.json();
+    if (!r.ok || !d.reply) throw new Error(d.error || r.status);
+    A.history.push({ role: "user", content: text }, { role: "assistant", content: d.reply });
+    A.history = A.history.slice(-6);
+    say("assistant", d.reply);
+    A.busy = false;
+    if (aloud) speak(d.reply); else setState("idle");
+  } catch (e) {
+    A.busy = false; say("note", r429(e) ? "One moment, I\u2019m still answering someone." : "I couldn\u2019t reach " + A.name + " just now."); setState("idle");
+  }
+  if (!A.want && !A.speaking) stopListening();
+}
+const r429 = e => /busy|429/.test(String(e && e.message));
+
+function chime() {
+  if (!A.ctx) return;
+  const o = A.ctx.createOscillator(), g = A.ctx.createGain(), t = A.ctx.currentTime;
+  o.frequency.setValueAtTime(660, t); o.frequency.setValueAtTime(880, t + .09);
+  g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + .22);
+  o.connect(g).connect(A.ctx.destination); o.start(t); o.stop(t + .24);
+}
+function wakeUp() { openSheet(); chime(); A.awakeUntil = Date.now() + 9000; setState("awake"); }
+
+async function startListening() {
+  if (A.ctx || !canHear()) return !!A.ctx;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.audioWorklet.addModule("voice-worklet.js");
+  const node = new AudioWorkletNode(ctx, "capture");
+  node.port.onmessage = e => onFrame(e.data);
+  ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination);   // the worklet outputs silence
+  A.ctx = ctx; A.stream = stream; A.pre = []; A.seg = null; A.hot = 0;
+  if (ctx.state !== "running") ctx.resume().catch(() => {});
+  setState(A.state);
+  return true;
+}
+function stopListening() {
+  if (!A.ctx) return;
+  A.stream.getTracks().forEach(t => t.stop()); A.ctx.close().catch(() => {});
+  A.ctx = A.stream = A.seg = null; setState(A.state === "hearing" ? "idle" : A.state);
+}
+function resumeListening() {     // tablets stop the microphone when the page is hidden or the screen locks
+  if (!A.want || (A.ctx && A.ctx.state === "running")) return;
+  stopListening(); startListening().catch(() => {});
+}
+
+// 30 ms frames arrive here. A phrase starts after 90 ms above the room's noise level and ends after 750 ms of quiet.
+function onFrame(f) {
+  let s = 0; for (let i = 0; i < f.length; i++) s += f[i] * f[i];
+  const rms = Math.sqrt(s / f.length);
+  if (A.busy || A.speaking) { A.seg = null; A.pre.length = 0; A.hot = 0; return; }   // never listen to our own voice
+  if (A.state === "awake" && !A.seg && !awake()) { setState("idle"); if (!A.want) return stopListening(); }
+  const loud = rms > Math.max(.012, A.floor * 3.5);
+  A.floor = loud ? A.floor * .999 + rms * .001 : A.floor * .95 + rms * .05;
+  if (!A.seg) {
+    A.pre.push(f); if (A.pre.length > 10) A.pre.shift();
+    A.hot = loud ? A.hot + 1 : 0;
+    if (A.hot >= 3) { A.seg = A.pre.splice(0); A.segAwake = awake(); A.quiet = 0; A.hot = 0; if (!A.segAwake) setState("hearing"); }
+    return;
+  }
+  A.seg.push(f); A.quiet = loud ? 0 : A.quiet + 1;
+  if (A.quiet >= 25 || A.seg.length >= (A.segAwake ? 500 : 270)) {     // at most 15 s for a question, 8 s otherwise
+    const frames = A.seg, spoken = frames.length - A.quiet; A.seg = null;
+    if (spoken >= 12) sendPhrase(frames, A.segAwake); else setState(awake() ? "awake" : "idle");
+  }
+}
+function wav(frames) {
+  const n = frames.length * 480, v = new DataView(new ArrayBuffer(44 + n * 2));
+  const put = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  put(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); put(8, "WAVEfmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); put(36, "data"); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const f of frames) for (let i = 0; i < f.length; i++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, f[i])) * 32767, true);
+  return v.buffer;
+}
+async function sendPhrase(frames, wasAwake) {
+  A.busy = true;
+  let d = null;
+  try {
+    const r = await fetch("api/listen", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav(frames) });
+    if (r.ok) d = await r.json();
+  } catch (e) {}
+  A.busy = false;
+  if (d && wasAwake) {
+    const q = d.wake ? d.rest : d.text;
+    if (q) { A.awakeUntil = 0; return ask(q, true); }
+  } else if (d && d.wake) {
+    if (d.rest.split(/\s+/).length >= 2) return ask(d.rest, true);    // "Hey Sephiroth, what's on today?" in one breath
+    return wakeUp();
+  } else if (!d && wasAwake) say("note", "I couldn\u2019t hear that.");
+  setState(awake() ? "awake" : "idle");
+}
+
+async function setWake(on) {
+  A.want = on; try { localStorage.setItem("hub.wake", on ? "1" : ""); } catch (e) {}
+  $("aWake").checked = on;
+  if (!on) { stopListening(); return setState("idle"); }
+  try {
+    if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(""));   // lets iPad speak later without a tap
+    await startListening(); setState("idle");
+  } catch (e) {
+    A.want = false; $("aWake").checked = false; say("note", "The microphone is blocked. Allow it for this page in the tablet\u2019s settings.");
+  }
+}
+async function initAssistant() {
+  let info;
+  try { const r = await fetch("api/assistant", { cache: "no-store" }); info = r.ok ? await r.json() : null; } catch (e) {}
+  if (!info || !info.enabled) return;
+  A.name = info.name; A.wake = info.wake; A.voice = info.voice;
+  $("aName").textContent = A.name; $("fab").setAttribute("aria-label", "Ask " + A.name);
+  $("aLog").dataset.hint = "Ask about today, this week, homework or projects.";
+  $("aWakeLabel").textContent = "Listen for \u201c" + A.wake + "\u201d";
+  $("fab").hidden = false;
+  if (!canHear()) {
+    $("aWakeRow").hidden = true; $("aMic").hidden = true; $("aNote").hidden = false;
+    $("aNote").textContent = A.voice ? "Voice needs this page\u2019s https:// address. You can still type."
+                                     : "Voice isn\u2019t set up on the hub yet. You can still type.";
+  }
+  $("fab").onclick = () => { openSheet(); if (A.want && !A.ctx) setWake(true); };
+  $("aClose").onclick = closeSheet;
+  $("sheet").addEventListener("pointerdown", touchIdle);
+  $("aForm").onsubmit = e => { e.preventDefault(); const t = $("aText").value.trim(); if (t) { $("aText").value = ""; ask(t, false); } };
+  $("aWake").onchange = e => setWake(e.target.checked);
+  $("aMic").onclick = async () => {
+    try { await startListening(); wakeUp(); A.awakeUntil = Date.now() + 12000; }
+    catch (e) { say("note", "The microphone is blocked. Allow it for this page in the tablet\u2019s settings."); }
+  };
+  let stored = ""; try { stored = localStorage.getItem("hub.wake"); } catch (e) {}
+  if (stored && canHear()) {
+    // Browsers only start audio after a touch. Try now (works once permission is remembered), else on the first tap.
+    A.want = true; $("aWake").checked = true;
+    startListening().then(() => setState("idle")).catch(() => {});
+    document.addEventListener("pointerdown", () => { if (A.want) { if (A.ctx) A.ctx.resume().catch(() => {}); else setWake(true); } }, { once: true });
+  }
+  setState("idle");
+}
+initAssistant();
+
 refresh();
 setInterval(refresh, REFRESH_MS);
 setInterval(tick, 20 * 1000);
