@@ -28,6 +28,10 @@
     "model": "family",
     "stt_url": "https://MODEL_SERVER_NAME:8443/inference"
   },
+  "home_assistant": {
+    "base_url": "https://MODEL_SERVER_NAME:8443/ha",
+    "screens": { "media_player.living_room": "Living room TV" }
+  },
   "hosts": {},
   "port": 8088
 }

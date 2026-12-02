@@ -117,6 +117,17 @@ kubectl -n family-hub exec deploy/family-hub -- python /app/hub.py run
 
 To roll out a change: push from the workstation, then on the control-plane node run `git -C ~/homelab pull` and `kubectl apply -k ~/homelab/family-hub`.
 
-## After the assistant is deployed
+## Home Assistant
 
-- Home Assistant deep dive, starting with the Apple TV integration so the assistant can answer "what are the kids watching?". Plan: `hub.py` reads the now-playing state from Home Assistant and hands it to the agent as data; the agent gets no Home Assistant tools.
+Started 2026-12-02. Home Assistant 2026.11.3 runs in Docker on the halo (host networking, port 8123, config in `~/homeassistant/config`). It knows two Google cast screens and no Apple TV yet.
+
+| Piece | State |
+|---|---|
+| Read-only route | Done. `GET /ha/states/media_player.*` on the HTTPS front door, with the hub's own key; other entities, other methods and requests without the key are refused (tested) |
+| `hub.py` | Done. Reads the screens listed in `config.json` when a question is asked and hands the agent a line per screen. Tested against the real agent with a stand-in Home Assistant: it reported series, season, episode and title, said an off screen was off, and refused to control a screen |
+| Who is watching | The agent first named a child as the viewer, which it cannot know. The instructions now forbid naming a viewer; in repeated tests it stopped |
+| Home Assistant token | Not created. Until it is stored with `halo-ha-token`, nothing can be read |
+| Apple TV | Not paired |
+| Cluster | `HA_API_KEY` is in `hub-secrets`. The `home_assistant` block is not in `config.json` yet, so the deployed assistant does not mention screens |
+
+Next, in order: pair the Apple TV, create and store the token, add the screens to `config.json`, then check what each streaming app actually reports. After that: decide where Home Assistant should live (decision 2), and whether to put its own web page behind HTTPS (it is plain HTTP on the home network today).

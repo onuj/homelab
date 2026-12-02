@@ -47,6 +47,23 @@ the wake phrase and got answers from the `family` profile about real dashboard d
 HTTPS. A reply takes about 1 second; transcription about 0.1 seconds. The wake phrase has been
 used on a tablet.
 
+### What is on the screens (Home Assistant)
+
+With a `home_assistant` block in `config.json`, each question also carries what the listed
+screens are showing, read from Home Assistant at that moment: app, series, season, episode and
+title, as far as the playing app reports them. So "what are the kids watching?" gets an answer.
+The agent is told it knows what a screen shows but never who is in front of it.
+
+It is read-only by construction. `hub.py` holds a key that the HTTPS front door accepts only for
+`GET /ha/states/media_player.*`; Caddy swaps in the real Home Assistant token, which never leaves
+the model server. The agent gets the result as text and has no Home Assistant tools.
+
+To set it up: add the device in Home Assistant (for an Apple TV: Settings, Devices & services,
+Add integration, Apple TV, then the PINs shown on the TV). Create a long-lived access token
+(your profile, Security) and store it with `halo-ha-token` on the model server, which lists the
+screens it can now see. Put `HA_API_KEY` (`HA_READ_KEY` from `~/.config/caddy/env`) in
+`hub-secrets`, and list the screens to read in `config.json` as in `config.example.json`.
+
 ### What is set up on the model server
 
 - **Hermes API server.** The one Hermes gateway serves every profile on a shared listener,
@@ -71,7 +88,8 @@ used on a tablet.
   `halo-https-setup` in `~/.local/bin` installed it. Two names:
   - `halo.YOUR_DOMAIN`, used by `hub.py`. It passes on three things only: `/p/family/*` to Hermes
     (the default profile is not reachable), `POST /inference` to `whisper-server` and only with the
-    speech key, and `/v1/*` to the model server.
+    speech key, `GET /ha/states/media_player.*` to Home Assistant with the hub's read key, and
+    `/v1/*` to the model server.
   - `hub.YOUR_DOMAIN`, for tablets. It passes everything to the hub pod's own HTTPS port (30443).
     The pod uses an internal ten-year certificate (Secret `hub-tls`), whose public half Caddy is
     told to trust (`hub-ca.pem`), so that leg is encrypted and checked as well.
