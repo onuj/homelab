@@ -44,8 +44,8 @@ transcribed.** The button's dot is coloured whenever the microphone is on.
 
 Status (2026-12-02): deployed. In the cluster, `hub.py` transcribed spoken test clips, recognised
 the wake phrase and got answers from the `family` profile about real dashboard data, all over
-HTTPS. A reply takes 6 to 16 seconds; transcription about 0.1 seconds. Not yet tried on a
-tablet's microphone.
+HTTPS. A reply takes about 1 second; transcription about 0.1 seconds. The wake phrase has been
+used on a tablet.
 
 ### What is set up on the model server
 
@@ -58,6 +58,11 @@ tablet's microphone.
   `family` profile's `agent.disabled_toolsets`. `GET /v1/toolsets` reports none enabled on either,
   and a request to run a command created no file (the model still *claimed* it had). Keep it this
   way: the agent is handed text that came from emails.
+- **Thinking is off for the `family` profile.** With it on, almost all of a reply's 6 to 28
+  seconds was the model reasoning before a two-sentence answer. The profile has a
+  `providers.halo-llama` entry for the local model server with
+  `extra_body.chat_template_kwargs.enable_thinking: false`; replies now take about 1 second.
+  `reasoning_effort` did not switch it off on llama.cpp.
 - **Speech-to-text.** whisper.cpp built with Vulkan in `~/whisper.cpp`, model `small.en`, running
   as the user service `whisper-server.service` on `127.0.0.1:8090`.
 - **HTTPS front door.** Caddy, as the user service `caddy-halo.service`, serves port 8443 with
@@ -77,6 +82,8 @@ tablet's microphone.
 - `config.json` on the control-plane node has the `assistant` block (see `config.example.json`)
   and a `hosts` block giving the model server's address: the home router's DNS will not answer
   for a public name that points at a private address, so the pod cannot look the name up.
+- `assistant.persona` is a sentence or two of character for the agent's replies; leave it out for a
+  plain voice. Schedule facts still come only from the dashboard data.
 - Leave out `stt_url` to offer typing only; leave out the whole `assistant` block to hide the button.
 
 ### What is left
@@ -89,8 +96,7 @@ tablet's microphone.
 2. **DNS for tablets.** A tablet that uses the router for DNS cannot look up `hub.YOUR_DOMAIN`
    for the reason above. Add a local DNS entry for it on the router, or point the tablet at a
    DNS server that answers.
-3. **Try it on each tablet:** open `https://hub.YOUR_DOMAIN:8443`, add it to the home screen,
-   switch on the wake phrase. Watch for false and missed wake-ups.
+3. **Keep an eye on false and missed wake-ups** on each tablet in daily use.
 4. **Optional:** move `llm.base_url` to `https://halo.YOUR_DOMAIN:8443/v1` and close plain port
    8080 in ufw, so the mail pipeline's model calls are encrypted too.
 

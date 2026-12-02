@@ -16,7 +16,7 @@ Last updated 2026-12-02. Real addresses, names and credentials are deliberately 
 | Access | Port 8080, home network only (ufw), API key required |
 | Hermes Agent | v0.23.5 installed. Default profile is a local terminal assistant. Telemetry is off in config and the telemetry hosts are blocked in `/etc/hosts` |
 | Hermes API server | Switched on 2026-12-02 on the shared gateway, `127.0.0.1:8642` (reachable from the halo only). Each profile has its own key. `platform_toolsets.api_server` is `[]` on the default and `family` profiles, so no tools are available over HTTP; checked with `/v1/toolsets` and a failed attempt to run a command |
-| Hermes `family` profile | Reached at `/p/family/v1` on port 8642. Every tool disabled. Answered test questions from the hub's relay on 2026-12-02 in 6 to 12 seconds |
+| Hermes `family` profile | Reached at `/p/family/v1` on port 8642. Every tool disabled. Model thinking off (`providers.halo-llama.extra_body`), so replies take about 1 second |
 | Speech-to-text | whisper.cpp (Vulkan) with `small.en`, user service `whisper-server.service`, `127.0.0.1:8090`. About 0.1 seconds per phrase. Transcribed computer-spoken "Hey Sephiroth" clips correctly or closely enough to match |
 | HTTPS front door | Running since 2026-12-02: Caddy as `caddy-halo.service`, port 8443, Let's Encrypt certificates through Cloudflare DNS. `halo.YOUR_DOMAIN` passes on only the `family` agent, transcription (with a key) and the model API. `hub.YOUR_DOMAIN` passes the dashboard to the hub pod's HTTPS port for tablets. Each route was tested from the halo |
 | Firewall | Port 8443 is open to the hub's node only. Tablets cannot reach it until a rule for the home network is added (sudo) |
@@ -33,7 +33,7 @@ Last updated 2026-12-02. Real addresses, names and credentials are deliberately 
 | Config | `config.json` on the control-plane node's clone of this repo, gitignored |
 | Dashboard | Family page (greeting, today, this week) and one page per child (homework, projects, learned this week, looking ahead), fading between pages every 10 minutes |
 | Tablet layout | Deployed 2026-12-02. Swipe and tap navigation, home-screen install. Checked in a browser at iPad 10 and Galaxy Tab S10 sizes, both orientations, on sample data; not yet on a real tablet |
-| "Hey Sephiroth" | Deployed 2026-12-02. Wake phrase, tap to talk and typed questions, relayed by `hub.py` over HTTPS to the halo. In the cluster it transcribed test clips, matched the wake phrase and answered questions about real items in 6 to 16 seconds. Not yet tried on a tablet's microphone |
+| "Hey Sephiroth" | Deployed 2026-12-02 and used by voice on a tablet. Wake phrase, tap to talk and typed questions, relayed by `hub.py` over HTTPS to the halo. The agent speaks in a configurable character (`assistant.persona`) and the panel shows an animated orb while it listens, thinks and speaks. Replies take about 1 second since model thinking was switched off for the `family` profile (6 to 28 seconds before) |
 | Dashboard over HTTPS | The pod also serves HTTPS on NodePort 30443 with an internal certificate (Secret `hub-tls`); tablets use `https://hub.YOUR_DOMAIN:8443` through the halo |
 | Name lookup | The home router's DNS returns nothing for the new names (it answers for NewsClues' name, apparently from a local entry). The pod uses the `hosts` block in `config.json`. Tablets using the router for DNS will need a router entry |
 | First real run | 2 forwarded newsletters produced 4 items with no failures. Dates used the original message date correctly |
@@ -78,7 +78,7 @@ In order. Each step is useful without the ones after it.
 6. **Chat front end** through the Hermes `family` profile. Done 2026-12-02 (read-only).
 7. **Voice.** Deployed 2026-12-02. To do:
    - Open port 8443 on the halo to the home network, and make `hub.YOUR_DOMAIN` resolve on the tablets.
-   - Try the wake phrase on each tablet in the real room: false wake-ups, missed wake-ups, distance.
+   - Watch false and missed wake-ups in daily use (the wake phrase worked on a tablet on 2026-12-02).
    - Spoken read-back of what was understood, with a spoken cancel (needed once the agent can edit items).
    - Optional: Raspberry Pi with a far-field microphone.
 8. **Hardening.**

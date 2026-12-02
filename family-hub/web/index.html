@@ -175,6 +175,23 @@
   .sheet header span { color: var(--muted); font-size: .9rem; }
   .sheet button, .sheet input[type=text] { font: inherit; color: inherit; touch-action: manipulation; }
   .x { appearance: none; border: 0; background: color-mix(in srgb, var(--text) 8%, transparent); width: 44px; height: 44px; border-radius: 50%; font-size: 1.4rem; line-height: 1; cursor: pointer; flex: 0 0 auto; }
+  /* the voice orb: three drifting colour blobs that swell with the microphone or the spoken reply */
+  .viz {
+    --lvl: 0; align-self: center; flex: 0 0 auto; position: relative; overflow: hidden; isolation: isolate;
+    width: 92px; height: 92px; border-radius: 50%; background: #05060a;
+    box-shadow: 0 0 calc(14px + var(--lvl) * 34px) color-mix(in srgb, var(--accent) 60%, transparent);
+    transform: scale(calc(.82 + var(--lvl) * .38)); transition: transform .14s ease-out, box-shadow .14s ease-out;
+  }
+  .viz i { position: absolute; inset: -22%; border-radius: 46% 54% 58% 42%; mix-blend-mode: screen; filter: blur(9px); animation: drift 7s linear infinite; }
+  .viz i:nth-child(1) { background: radial-gradient(circle at 30% 32%, #0a84ff, transparent 58%); }
+  .viz i:nth-child(2) { background: radial-gradient(circle at 72% 40%, #bf5af2, transparent 58%); animation-duration: 10s; animation-direction: reverse; }
+  .viz i:nth-child(3) { background: radial-gradient(circle at 48% 76%, #5ee6d0, transparent 56%); animation-duration: 5s; }
+  @keyframes drift { to { transform: rotate(360deg); } }
+  @keyframes breathe { 50% { transform: scale(.94); } }
+  .sheet[data-state="idle"] .viz { display: none; }
+  .sheet[data-state="thinking"] .viz { animation: breathe 1.6s ease-in-out infinite; }
+  .sheet[data-state="thinking"] .viz i { animation-duration: 2.4s; }
+  @media (prefers-reduced-motion: reduce) { .viz, .viz i { animation: none !important; transition: none; } }
   .log { flex: 1; min-height: 60px; overflow: auto; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
   .log:empty::before { content: attr(data-hint); color: var(--muted); }
   .log p { max-width: 88%; padding: .55em .9em; border-radius: 18px; font-size: 1.05rem; line-height: 1.4; -webkit-user-select: text; user-select: text; }
@@ -207,6 +224,7 @@
     <div><strong id="aName"></strong><span id="aStatus" aria-live="polite"></span></div>
     <button class="x" type="button" id="aClose" aria-label="Close">&times;</button>
   </header>
+  <div class="viz" id="viz" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="log" id="aLog" aria-live="polite"></div>
   <form id="aForm">
     <input id="aText" type="text" autocomplete="off" enterkeyhint="send" maxlength="500" placeholder="Type a question" aria-label="Question">
@@ -472,10 +490,13 @@ const awake = () => Date.now() < A.awakeUntil;
 
 function setState(s) {
   A.state = s;
-  $("fab").dataset.state = s; $("fab").dataset.mic = A.ctx ? "on" : "off";
+  $("fab").dataset.state = s; $("fab").dataset.mic = A.ctx ? "on" : "off"; $("sheet").dataset.state = s;
+  clearInterval(A.vizTimer); level(s === "thinking" ? .35 : 0);
+  if (s === "speaking") A.vizTimer = setInterval(() => level(A.lvl * .55 + Math.random() * .45), 90);   // the tablet's voice gives no volume to follow
   $("aStatus").textContent = { hearing: "Hearing\u2026", awake: "Go ahead, I\u2019m listening", thinking: "Thinking\u2026", speaking: "Speaking" }[s]
     || (A.ctx && A.want ? "Listening for \u201c" + A.wake + "\u201d" : "");
 }
+function level(v) { A.lvl = Math.max(0, Math.min(1, v)); $("viz").style.setProperty("--lvl", A.lvl.toFixed(2)); }
 function touchIdle() {           // a wall display should go back to its pages by itself
   clearTimeout(A.idleTimer); A.idleTimer = setTimeout(closeSheet, 60000);
 }
@@ -499,6 +520,7 @@ function speak(text) {
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   let timer; const done = () => { clearTimeout(timer); setTimeout(() => { A.speaking = false; if (A.state === "speaking") setState("idle"); }, 400); };
+  u.onboundary = () => level(1);      // a kick on each word, where the tablet reports them
   u.onend = u.onerror = done; timer = setTimeout(done, 5000 + text.length * 90);   // some tablets never report the end
   A.speaking = true; setState("speaking"); speechSynthesis.speak(u);
 }
@@ -560,6 +582,7 @@ function onFrame(f) {
   const rms = Math.sqrt(s / f.length);
   if (A.busy || A.speaking) { A.seg = null; A.pre.length = 0; A.hot = 0; return; }   // never listen to our own voice
   if (A.state === "awake" && !A.seg && !awake()) { setState("idle"); if (!A.want) return stopListening(); }
+  if (A.open && (A.state === "awake" || A.state === "hearing")) level(A.lvl * .6 + Math.min(1, rms * 9) * .4);   // the orb follows your voice
   const loud = rms > Math.max(.012, A.floor * 3.5);
   A.floor = loud ? A.floor * .999 + rms * .001 : A.floor * .95 + rms * .05;
   if (!A.seg) {
