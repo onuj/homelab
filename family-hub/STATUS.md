@@ -119,15 +119,15 @@ To roll out a change: push from the workstation, then on the control-plane node 
 
 ## Home Assistant
 
-Started 2026-12-02. Home Assistant 2026.11.3 runs in Docker on the halo (host networking, port 8123, config in `~/homeassistant/config`). It knows two Google cast screens and no Apple TV yet.
+Started 2026-12-02. Home Assistant 2026.11.3 runs in Docker on the halo (host networking, port 8123, config in `~/homeassistant/config`). It has the weather (`weather.home`), two Nest Hub screens and a shopping list. The Wemo integration is installed but has found no switch. Apple TV pairing failed on 2026-12-02: the TV's address did not answer (probably asleep).
 
 | Piece | State |
 |---|---|
-| Read-only route | Done. `GET /ha/states/media_player.*` on the HTTPS front door, with the hub's own key; other entities, other methods and requests without the key are refused (tested) |
-| `hub.py` | Done. Reads the screens listed in `config.json` when a question is asked and hands the agent a line per screen. Tested against the real agent with a stand-in Home Assistant: it reported series, season, episode and title, said an off screen was off, and refused to control a screen |
-| Who is watching | The agent first named a child as the viewer, which it cannot know. The instructions now forbid naming a viewer; in repeated tests it stopped |
-| Home Assistant token | Not created. Until it is stored with `halo-ha-token`, nothing can be read |
-| Apple TV | Not paired |
-| Cluster | `HA_API_KEY` is in `hub-secrets`. The `home_assistant` block is not in `config.json` yet, so the deployed assistant does not mention screens |
+| Route on the halo | Done. With the hub's key: read screens, switches, lights, weather, to-do lists; switch a screen, switch or light on or off; ask for a forecast. Everything else is refused (tested: other entities, other services, no key) |
+| `hub.py` | Done and deployed. `/api/home` feeds the cards; each question carries weather and device states; on/off is checked by `hub.py`, not left to the model |
+| Dashboard cards | Done and deployed: weather and one card per device on the family page. Hidden while Home Assistant does not answer |
+| Tests | Against the real agent with a stand-in Home Assistant: weather, umbrella, what is playing, is the light on, on and off for lights and screens all worked. Found and fixed on the way: the on/off marker leaking into the spoken reply, a question ("is the light on?") flipping the light, a device with unknown state being switched, and the model saying "off" when asked for "on" |
+| Home Assistant token | Not created. Until it is stored with `halo-ha-token`, nothing can be read and the cards stay hidden |
+| Cluster | `HA_API_KEY` is in `hub-secrets`; `config.json` lists `weather.home` and the two Nest Hubs, with control on |
 
-Next, in order: pair the Apple TV, create and store the token, add the screens to `config.json`, then check what each streaming app actually reports. After that: decide where Home Assistant should live (decision 2), and whether to put its own web page behind HTTPS (it is plain HTTP on the home network today).
+Next: store the token and check against the real Home Assistant; wake the Apple TV and pair it; get the Wemo switch discovered; add both to `config.json`. Later: shopping list card, where Home Assistant should live (decision 2), and HTTPS for its own page.
