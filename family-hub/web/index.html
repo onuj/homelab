@@ -65,7 +65,8 @@
   .clock { font-size: clamp(1.6rem, 3.4vw, 3.4rem); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-align: right; }
   .clock small { display: block; font-size: .42em; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 
-  .grid { display: grid; gap: clamp(14px, 1.8vw, 28px); flex: 1; min-height: 0; }
+  /* grows to fill the page but never shrinks below its cards: a short screen scrolls instead of overlapping */
+  .grid { display: grid; gap: clamp(14px, 1.8vw, 28px); flex: 1 0 auto; }
   .grid.two { grid-template-columns: 1fr 1fr; }
   .grid.three { grid-template-columns: 1fr 1fr 1.15fr; }
   @media (max-width: 900px) { .grid.two, .grid.three { grid-template-columns: 1fr; } }
@@ -107,6 +108,26 @@
   @media (max-width: 599px) { .ahead { grid-template-columns: 1fr; } }
   .ahead h3 { font-size: clamp(.8rem, 1vw, 1.05rem); color: var(--muted); font-weight: 600; margin-bottom: .4em; }
   .ahead p { font-size: clamp(.98rem, 1.3vw, 1.35rem); line-height: 1.45; text-wrap: pretty; }
+
+  /* a tablet on its side inside a browser has little height (about 640 to 800 px): tighten everything */
+  @media (orientation: landscape) and (max-height: 800px) {
+    .page {
+      gap: 14px; padding-top: max(20px, env(safe-area-inset-top));
+      padding-bottom: calc(52px + env(safe-area-inset-bottom));
+    }
+    h1 { font-size: clamp(1.7rem, 3.4vw, 2.9rem); }
+    .sub { font-size: clamp(.95rem, 1.3vw, 1.2rem); margin-top: .2em; }
+    .clock { font-size: clamp(1.4rem, 2.6vw, 2.3rem); }
+    .grid { gap: 14px; }
+    .grid.three { grid-template-columns: 1fr 1fr 1.5fr; }
+    .card { padding: 16px 20px; border-radius: 20px; }
+    .card h2 { margin-bottom: 8px; }
+    .row { padding: 8px 0; }
+    .prose { font-size: clamp(.92rem, 1.2vw, 1.15rem); line-height: 1.4; }
+    .ahead { gap: 18px; }
+    .ahead p { font-size: clamp(.9rem, 1.15vw, 1.1rem); line-height: 1.4; }
+    .source { padding-top: .6em; }
+  }
 
   nav {
     position: fixed; left: 0; right: 0; bottom: calc(clamp(2px, .8vw, 12px) + env(safe-area-inset-bottom));
