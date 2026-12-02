@@ -663,6 +663,8 @@ def run_actions(env, cfg, question, reply):
     for action, entity in wanted[:3]:
         action, entity = action.lower(), entity.lower()
         asked = [a for a, pattern in ASKED_RE.items() if pattern.search(question)]
+        if not asked:
+            continue                   # nobody asked for a switch: drop it without a word
         if len(asked) == 1:
             action = asked[0]          # the person's own word decides on or off; the model sometimes flips it
         # only a listed device that answers, and only when the person asked for a switch
