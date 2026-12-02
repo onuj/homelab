@@ -30,7 +30,12 @@
   },
   "home_assistant": {
     "base_url": "https://MODEL_SERVER_NAME:8443/ha",
-    "screens": { "media_player.living_room": "Living room TV" }
+    "weather": "weather.home",
+    "devices": {
+      "media_player.living_room": "Living room TV",
+      "switch.hallway_light": "Hallway light"
+    },
+    "control": true
   },
   "hosts": {},
   "port": 8088

@@ -77,6 +77,27 @@
     .grid { flex: 0 0 auto; }
   }
 
+  /* home strip: weather and devices from Home Assistant */
+  .home { display: flex; flex-wrap: wrap; gap: clamp(10px, 1.2vw, 18px); flex: 0 0 auto; }
+  .home:empty { display: none; }
+  .tile {
+    background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); min-width: 0;
+    -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4);
+    border-radius: clamp(16px, 1.6vw, 24px); padding: clamp(10px, 1.2vw, 18px) clamp(14px, 1.6vw, 24px);
+    display: flex; align-items: center; gap: clamp(10px, 1.1vw, 16px); flex: 1 1 150px;
+  }
+  .tile.weather { flex: 1.6 1 380px; }
+  .tile.weather .txt > * { white-space: normal; }       /* the forecast may take two lines; device names are cut */
+  .tile svg { width: clamp(30px, 3vw, 46px); height: clamp(30px, 3vw, 46px); color: var(--accent); flex: none; }
+  .tile .big { font-size: clamp(1.8rem, 3vw, 3rem); font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .tile .name { font-size: clamp(.95rem, 1.25vw, 1.3rem); font-weight: 600; }
+  .tile .meta { margin-top: .1em; }
+  .tile .txt { min-width: 0; }
+  .tile .txt > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lamp { width: 14px; height: 14px; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--text) 25%, transparent); }
+  .lamp.on { background: #30d158; box-shadow: 0 0 10px rgba(48, 209, 88, .7); }
+  .lamp.unk { background: var(--warn); }
+
   .card {
     background: var(--card); border: 1px solid var(--line); border-radius: clamp(18px, 2vw, 30px);
     padding: clamp(18px, 2.2vw, 34px); box-shadow: var(--shadow);
@@ -352,7 +373,8 @@ function familyPage(data) {
   const page = el("article", "page"); page.dataset.accent = "#0a84ff";
   const head = header("", ""); head.querySelector("h1").dataset.greeting = data.family;
   head.querySelector("h1").textContent = greeting() + ", " + data.family + " family!";
-  page.append(head);
+  const home = el("div", "home"); home.dataset.home = "1";
+  page.append(head, home);
 
   const events = [...data.events].sort((a, b) => new Date(a.start) - new Date(b.start));
   const today = events.filter(e => dayDiff(e.start) === 0);
@@ -443,7 +465,7 @@ function render(data) {
     b.setAttribute("aria-label", n === 0 ? "Family page" : kids[n - 1].name + "'s page");
     b.onclick = () => show(n); return b;
   }));
-  tick(); show(Math.min(current, pages.length - 1));
+  tick(); renderHome(); show(Math.min(current, pages.length - 1));
 }
 function tick() {
   const now = new Date();
@@ -468,6 +490,61 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") show(current + 1);
   if (e.key === "ArrowLeft") show(current - 1);
 });
+
+// ---------- home cards: weather and devices from Home Assistant ----------
+let HOME = null;
+const CLOUD = '<path d="M7 17a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 9.5 3.8 3.8 0 0 1 17.5 17z"/>';
+const ICONS = {
+  sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+  cloud: CLOUD,
+  rain: CLOUD + '<path d="M8 19.5l-1 2.5M12 19.5l-1 2.5M16 19.5l-1 2.5"/>',
+  snow: CLOUD + '<path d="M8 20.5h.01M12 21.5h.01M16 20.5h.01"/>',
+  fog: '<path d="M4 9h16M3 13h18M5 17h14"/>'
+};
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.7"); svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true"); svg.innerHTML = ICONS[name] || ICONS.cloud;      // our own fixed drawings, never data
+  return svg;
+}
+const skyIcon = c => /rain|pour|hail|lightning/.test(c) ? "rain" : /snow/.test(c) ? "snow" : /fog/.test(c) ? "fog"
+  : /night/.test(c) ? "moon" : /sunny|clear/.test(c) ? "sun" : "cloud";
+const deg = n => Math.round(n) + "\u00b0";
+const cap = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+function weatherTile(w) {
+  const t = el("div", "tile weather"); t.append(icon(skyIcon(w.condition)));
+  if (w.temp != null) t.append(el("div", "big", deg(w.temp)));
+  const txt = el("div", "txt");
+  const hilo = [w.high != null ? "High " + deg(w.high) : "", w.low != null ? "Low " + deg(w.low) : ""].filter(Boolean).join(" \u00b7 ");
+  txt.append(el("div", "name", [cap(w.condition), hilo].filter(Boolean).join(" \u00b7 ")));
+  const more = [w.wind != null ? "Wind " + Math.round(w.wind) + " " + w.wind_unit : "",
+                w.rain_chance != null ? "Rain " + Math.round(w.rain_chance) + "%" : w.rain ? "Rain " + w.rain + " " + w.rain_unit : w.rain === 0 ? "No rain" : "",
+                w.humidity != null ? "Humidity " + Math.round(w.humidity) + "%" : ""].filter(Boolean).join(" \u00b7 ");
+  if (more) txt.append(el("div", "meta", more));
+  t.append(txt); return t;
+}
+function deviceTile(d) {
+  const t = el("div", "tile"), txt = el("div", "txt");
+  t.append(el("span", "lamp " + (d.on == null ? "unk" : d.on ? "on" : "off")));
+  const what = d.on == null ? "No answer" : !d.on ? "Off" : d.detail ? cap(d.state) + ": " + d.detail : d.state === "idle" ? "On" : cap(d.state);
+  txt.append(el("div", "name", d.label), el("div", "meta", what));
+  t.append(txt); return t;
+}
+function renderHome() {
+  const dead = !HOME || (!HOME.weather && HOME.devices.every(d => d.on == null));      // nothing answered: show nothing
+  const tiles = () => dead ? [] : [HOME.weather ? weatherTile(HOME.weather) : null, ...HOME.devices.map(deviceTile)].filter(Boolean);
+  document.querySelectorAll("[data-home]").forEach(box => box.replaceChildren(...tiles()));
+}
+async function refreshHome() {
+  try {
+    const r = await fetch("api/home", { cache: "no-store" }), d = r.ok ? await r.json() : null;
+    HOME = d && d.enabled ? d.home : null;
+  } catch (e) { HOME = null; }
+  renderHome();
+}
+refreshHome(); setInterval(refreshHome, 30 * 1000);
 
 // ---------- touch: swipe between pages, keep the screen awake ----------
 let swipe = null;
@@ -563,6 +640,7 @@ async function ask(text, aloud) {
     A.history.push({ role: "user", content: text }, { role: "assistant", content: d.reply });
     A.history = A.history.slice(-6);
     say("assistant", d.reply);
+    if (d.actions && d.actions.length) setTimeout(refreshHome, 1500);      // a switch was flipped: update the cards
     A.busy = false;
     if (aloud) speak(d.reply); else setState("idle");
   } catch (e) {

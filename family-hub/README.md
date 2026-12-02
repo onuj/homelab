@@ -47,22 +47,33 @@ the wake phrase and got answers from the `family` profile about real dashboard d
 HTTPS. A reply takes about 1 second; transcription about 0.1 seconds. The wake phrase has been
 used on a tablet.
 
-### What is on the screens (Home Assistant)
+### Home Assistant: weather, devices, on and off
 
-With a `home_assistant` block in `config.json`, each question also carries what the listed
-screens are showing, read from Home Assistant at that moment: app, series, season, episode and
-title, as far as the playing app reports them. So "what are the kids watching?" gets an answer.
-The agent is told it knows what a screen shows but never who is in front of it.
+With a `home_assistant` block in `config.json` (see `config.example.json`):
 
-It is read-only by construction. `hub.py` holds a key that the HTTPS front door accepts only for
-`GET /ha/states/media_player.*`; Caddy swaps in the real Home Assistant token, which never leaves
-the model server. The agent gets the result as text and has no Home Assistant tools.
+- **Cards on the family page:** today's weather (now, high, low, wind, rain) and one card per
+  listed device showing on, off, or what a screen is playing. Refreshed every 30 seconds from
+  `/api/home`. Nothing is shown while Home Assistant does not answer.
+- **The assistant knows the same things**, read at the moment of asking: "do I need an umbrella?",
+  "what are the kids watching?", "is the hallway light on?". It is told it knows what a screen
+  shows but never who is in front of it.
+- **On and off**, when `control` is true: "turn off the living room TV". The agent has no Home
+  Assistant tools. It marks its reply with the device it means, and `hub.py` decides: the device
+  must be in the config and answering, the person's own words must contain a switch command, and
+  those words, not the model, decide on or off. Anything else is dropped and the reply says it
+  did not go through.
 
-To set it up: add the device in Home Assistant (for an Apple TV: Settings, Devices & services,
-Add integration, Apple TV, then the PINs shown on the TV). Create a long-lived access token
-(your profile, Security) and store it with `halo-ha-token` on the model server, which lists the
-screens it can now see. Put `HA_API_KEY` (`HA_READ_KEY` from `~/.config/caddy/env`) in
-`hub-secrets`, and list the screens to read in `config.json` as in `config.example.json`.
+Three layers limit what can happen. `hub.py` only reads and switches the devices in its config.
+Its key works only on the HTTPS front door, for reading screens, switches, lights, weather and
+to-do lists and for switching a screen, switch or light on or off. The real Home Assistant token
+never leaves the model server. Locks, covers, scenes and everything else are out of reach.
+
+To set it up: add devices in Home Assistant, create a long-lived access token (your profile,
+Security) and store it with `halo-ha-token` on the model server, which lists what can now be
+seen. Put `HA_API_KEY` (`HA_READ_KEY` from `~/.config/caddy/env`) in `hub-secrets` and list the
+weather entity and devices in `config.json`.
+
+Tested against the real agent with a stand-in Home Assistant, not yet against the real one.
 
 ### What is set up on the model server
 
@@ -88,7 +99,7 @@ screens it can now see. Put `HA_API_KEY` (`HA_READ_KEY` from `~/.config/caddy/en
   `halo-https-setup` in `~/.local/bin` installed it. Two names:
   - `halo.YOUR_DOMAIN`, used by `hub.py`. It passes on three things only: `/p/family/*` to Hermes
     (the default profile is not reachable), `POST /inference` to `whisper-server` and only with the
-    speech key, `GET /ha/states/media_player.*` to Home Assistant with the hub's read key, and
+    speech key, the Home Assistant reads and on/off calls described above with the hub's key, and
     `/v1/*` to the model server.
   - `hub.YOUR_DOMAIN`, for tablets. It passes everything to the hub pod's own HTTPS port (30443).
     The pod uses an internal ten-year certificate (Secret `hub-tls`), whose public half Caddy is
