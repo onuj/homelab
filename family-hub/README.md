@@ -28,10 +28,14 @@ The dashboard is operated by touch as well as read:
 - **Tap a device card** to switch it on or off. **Tap the weather card** for the next five days.
 - **Tap the ring** beside a homework item to mark it done. **Tap any item** to see its details
   and remove it. Both show an Undo for a few seconds.
+- **Chores:** each child's page has a Chores card. Tap a ring to tick today's chore, or tap
+  "This week and changes" for the weekly sheet: tick earlier days, add a chore for chosen days
+  of the week, or remove one. The assistant can answer "what chores does ... have left?".
 - **Tap +** (bottom left) to add an event, homework or a project, for the family or one child.
   Items added here are marked "Added on the dashboard". Events appear two weeks before their day.
 
-These go through `/api/items/add`, `/api/items/dismiss` and `/api/home/toggle`. Anyone who can
+These go through `/api/items/add`, `/api/items/dismiss`, `/api/chores/add`, `/api/chores/remove`,
+`/api/chores/mark` and `/api/home/toggle`. Anyone who can
 open the dashboard can use them: there is no passcode. Requests from other web pages are refused.
 Set `"editing": false` in `config.json` to make the dashboard read-only again.
 

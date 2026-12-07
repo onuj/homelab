@@ -33,6 +33,8 @@ Last updated 2026-12-07. Real addresses, names and credentials are deliberately 
 | Secrets | Kubernetes Secret `hub-secrets` (mailbox login, model key), created by hand |
 | Config | `config.json` on the control-plane node's clone of this repo, gitignored |
 | Dashboard | Family page (greeting, today, this week) and one page per child (homework, projects, learned this week, looking ahead), fading between pages every 10 minutes |
+| Chores | Deployed 2026-12-07. A Chores card per child with today's chores, and a weekly sheet to tick days and add or remove chores. Stored in two new tables in the same database. Tested in a browser; no chores have been entered on the real dashboard yet |
+| Children | Three since 2026-12-07; the third was added with no grade, school or teachers, so school emails cannot be matched to him until those are filled in in `config.json` |
 | Tablet layout | Deployed 2026-12-02. Swipe and tap navigation, home-screen install. Checked in a browser at iPad 10 and Galaxy Tab S10 sizes, both orientations, on sample data; not yet on a real tablet |
 | "Hey Sephiroth" | Deployed 2026-12-02 and used by voice on a tablet. Wake phrase, tap to talk and typed questions, relayed by `hub.py` over HTTPS to the halo. The agent speaks in a configurable character (`assistant.persona`) and the panel shows an animated orb while it listens, thinks and speaks. Replies take about 1 second since model thinking was switched off for the `family` profile (6 to 28 seconds before) |
 | Dashboard over HTTPS | The pod also serves HTTPS on NodePort 30443 with an internal certificate (Secret `hub-tls`); tablets use `https://hub.YOUR_DOMAIN:8443` through the halo |
