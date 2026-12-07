@@ -384,6 +384,8 @@ def summarize(conn, env, cfg):
 
 # ---------- dashboard data ----------
 def _source(conn, email_id):
+    if email_id is None:
+        return "Added on the dashboard"
     row = conn.execute("SELECT sender FROM emails WHERE id=?", (email_id,)).fetchone()
     if not row:
         return ""
@@ -395,7 +397,7 @@ def build(conn, cfg, out_dir=None):
     today = dt.date.today()
     t0 = today.isoformat()
     events = [{
-        "title": r["title"], "start": f"{r['date']}T{r['time'] or '00:00'}:00", "allDay": not r["time"],
+        "id": r["id"], "title": r["title"], "start": f"{r['date']}T{r['time'] or '00:00'}:00", "allDay": not r["time"],
         "who": r["child"], "where": r["location"], "source": _source(conn, r["email_id"]),
         "review": bool(r["review"])}
         for r in conn.execute(
@@ -407,10 +409,10 @@ def build(conn, cfg, out_dir=None):
             return conn.execute(
                 "SELECT * FROM items WHERE kind=? AND dismissed=0 AND (child=? OR child IS NULL) "
                 "AND date>=? AND date<=? ORDER BY date", (kind, kid["id"], lo.isoformat(), hi.isoformat())).fetchall()
-        homework = [{"title": r["title"], "due": r["date"] + "T00:00:00",
+        homework = [{"id": r["id"], "title": r["title"], "due": r["date"] + "T00:00:00",
                      "review": bool(r["review"]) or r["child"] is None}
                     for r in rows("homework", today - dt.timedelta(days=3), today + dt.timedelta(days=14))]
-        projects = [{"title": r["title"], "due": r["date"] + "T00:00:00", "note": r["note"]}
+        projects = [{"id": r["id"], "title": r["title"], "due": r["date"] + "T00:00:00", "note": r["note"]}
                     for r in rows("project", today, today + dt.timedelta(days=60))]
         learned_row = conn.execute(
             "SELECT * FROM items WHERE kind='learned' AND dismissed=0 AND child=? AND date>=? "
@@ -424,6 +426,7 @@ def build(conn, cfg, out_dir=None):
                          "accent": kid.get("accent", "#0a84ff"), "homework": homework,
                          "projects": projects, "learned": learned, "ahead": ahead})
     data = {"family": cfg.get("family", ""), "children": children, "events": events,
+            "editing": cfg.get("editing", True) is not False,     # the page may add and remove items
             "updated": dt.datetime.now().isoformat(timespec="seconds")}
     api = out_dir or API_DIR
     os.makedirs(api, exist_ok=True)
@@ -750,6 +753,41 @@ def ask_assistant(env, cfg, text, history):
     return reply, actions
 
 
+# ---------- editing from the dashboard ----------
+def add_item(conn, cfg, data):
+    """Store an item typed on the dashboard. Same checks as for items the model extracts."""
+    kind = data.get("kind")
+    if kind not in ("event", "homework", "project"):
+        raise ValueError("choose event, homework or project")
+    title, date = _clean(data.get("title"), 200), _valid_date(str(data.get("date", "")))
+    if not title or not date:
+        raise ValueError("a title and a date are needed")
+    clock = str(data.get("time", "")).strip()
+    if kind != "event" or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", clock):
+        clock = ""
+    child = data.get("child") if data.get("child") in [k["id"] for k in cfg["children"]] else None
+    cur = conn.execute(
+        "INSERT INTO items(email_id,kind,child,title,date,time,location,note,review,created) "
+        "VALUES(NULL,?,?,?,?,?,?,?,0,?)",
+        (kind, child, title, date.isoformat(), clock, _clean(data.get("location"), 200),
+         _clean(data.get("note"), 600), dt.datetime.now().isoformat(timespec="seconds")))
+    conn.commit()
+    return cur.lastrowid
+
+
+def toggle_device(env, cfg, entity):
+    """Flip one listed device. Returns the action taken."""
+    if not (ha_cfg(cfg) or {}).get("control") or entity not in ha_devices(cfg):
+        raise ValueError("that device cannot be switched from here")
+    now = next((d for d in home_state(env, cfg, fresh=True)["devices"] if d["id"] == entity), None)
+    if not now or now["on"] is None:
+        raise ValueError("that device is not answering")
+    action = "turn_off" if now["on"] else "turn_on"
+    ha_call(env, cfg, "POST", f"/services/{entity.split('.')[0]}/{action}", {"entity_id": entity}, 8)
+    _home["at"] = 0.0
+    return action
+
+
 # ---------- commands ----------
 def run(conn, env, cfg):
     new_mail = collect(conn, env, cfg)
@@ -811,7 +849,9 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:                       # the cards must never take the page down
                 print(f"{dt.datetime.now():%Y-%m-%d %H:%M} /api/home failed: {type(exc).__name__}: {exc}", flush=True)
                 home = None
-            self._json(200, {"enabled": bool(ha_cfg(self.cfg)), "home": home})
+            self._json(200, {"enabled": bool(ha_cfg(self.cfg)), "home": home,
+                             "control": bool((ha_cfg(self.cfg) or {}).get("control"))
+                             and self.cfg.get("editing", True) is not False})
         elif path == "/api/assistant":
             a = assistant_cfg(self.cfg)
             self._json(200, {"enabled": bool(a), "voice": bool(a and a.get("stt_url")),
@@ -827,7 +867,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path, _, query = self.path.partition("?")
         a = assistant_cfg(self.cfg)
-        if path not in ("/api/ask", "/api/listen", "/api/speak") or not a:
+        edits = ("/api/items/add", "/api/items/dismiss", "/api/home/toggle")
+        if not ((path in ("/api/ask", "/api/listen", "/api/speak") and a) or path in edits):
             return self._send(404, "text/plain", b"not found")
         origin = self.headers.get("Origin")
         if origin and origin.split("://", 1)[-1] != self.headers.get("Host"):
@@ -839,6 +880,8 @@ class Handler(BaseHTTPRequestHandler):
         if length <= 0 or length > (MAX_AUDIO if path == "/api/listen" else 20000):
             return self._json(413, {"error": "too large"})
         body = self.rfile.read(length)
+        if path in edits:
+            return self._edit(path, body)
         if not BUSY.acquire(blocking=False):
             return self._json(429, {"error": "busy"})
         try:
@@ -869,6 +912,35 @@ class Handler(BaseHTTPRequestHandler):
             self._json(502, {"error": "the assistant could not be reached"})
         finally:
             BUSY.release()
+
+    def _edit(self, path, body):
+        """Add or remove an item, or flip a device, from a tap on the dashboard."""
+        if self.cfg.get("editing", True) is False:
+            return self._json(403, {"error": "editing is switched off"})
+        try:
+            if "json" not in self.headers.get("Content-Type", ""):
+                raise ValueError("expected JSON")
+            data = json.loads(body)
+            if path == "/api/home/toggle":
+                return self._json(200, {"ok": True, "action": toggle_device(self.env, self.cfg, str(data.get("id")))})
+            conn = connect()
+            try:
+                if path == "/api/items/add":
+                    out = {"ok": True, "id": add_item(conn, self.cfg, data)}
+                else:                                   # dismiss, or bring back with "undo"
+                    conn.execute("UPDATE items SET dismissed=? WHERE id=?",
+                                 (0 if data.get("undo") else 1, int(data.get("id"))))
+                    conn.commit()
+                    out = {"ok": True}
+                build(conn, self.cfg)                   # the page re-reads its data right after
+            finally:
+                conn.close()
+            self._json(200, out)
+        except (ValueError, TypeError) as exc:
+            self._json(400, {"error": str(exc)[:120]})
+        except (urllib.error.URLError, OSError, sqlite3.Error) as exc:
+            print(f"{dt.datetime.now():%Y-%m-%d %H:%M} {path} failed: {type(exc).__name__}: {exc}", flush=True)
+            self._json(502, {"error": "that did not go through"})
 
     def log_message(self, *args):       # the page polls every minute; keep the log for real events
         pass

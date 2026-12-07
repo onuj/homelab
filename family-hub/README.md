@@ -20,6 +20,21 @@ and 800x1280 without scrolling on the sample data. To run it full screen, open t
 (iPad: Share, then Add to Home Screen) or Chrome (Android: menu, then Add to Home screen / Install).
 The screen is kept awake only on the HTTPS address; otherwise set the tablet's own screen timeout.
 
+## Touch
+
+The dashboard is operated by touch as well as read:
+
+- **Swipe** sideways or tap the dots to change page.
+- **Tap a device card** to switch it on or off. **Tap the weather card** for the next five days.
+- **Tap the ring** beside a homework item to mark it done. **Tap any item** to see its details
+  and remove it. Both show an Undo for a few seconds.
+- **Tap +** (bottom left) to add an event, homework or a project, for the family or one child.
+  Items added here are marked "Added on the dashboard". Events appear two weeks before their day.
+
+These go through `/api/items/add`, `/api/items/dismiss` and `/api/home/toggle`. Anyone who can
+open the dashboard can use them: there is no passcode. Requests from other web pages are refused.
+Set `"editing": false` in `config.json` to make the dashboard read-only again.
+
 ## "Hey Sephiroth"
 
 The round button at the bottom right opens the assistant: type a question, tap the microphone to

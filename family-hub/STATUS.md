@@ -1,6 +1,6 @@
 # family-hub: status and plan
 
-Last updated 2026-12-02. Real addresses, names and credentials are deliberately left out of this file.
+Last updated 2026-12-07. Real addresses, names and credentials are deliberately left out of this file.
 
 ## Where things stand
 
@@ -46,7 +46,7 @@ Last updated 2026-12-02. Real addresses, names and credentials are deliberately 
 - **School-wide events get filed under one child** when they came from that child's newsletter.
 - **Each email is read in isolation.** No awareness of items already stored, so updates and corrections can duplicate, and a series end date mentioned weeks earlier is forgotten.
 - **Extraction may be missing items.** Four items from two newsletters looked low. Not yet compared against the emails by a person.
-- **No way to add, correct or dismiss an item** except a command inside the pod.
+- **Items cannot be corrected in place.** Since 2026-12-07 they can be added and removed by touch on the dashboard, but not edited; remove and add again.
 - **The family page has no written highlights**; only child pages have model-written text.
 - **Mail from "log in to view" systems** (grade portals and similar) carries no content to extract.
 
@@ -74,7 +74,7 @@ In order. Each step is useful without the ones after it.
    - Give the model the already-stored items so it can update instead of duplicate.
    - Tighten the instructions based on step 1.
 3. **Family-page highlights.** A daily model-written line or two about the coming week: last sessions, first days, deadlines.
-4. **Protected write interface.** Add, correct and dismiss items, with a token. A simple typed form first. Voice and chat both depend on this.
+4. **Write interface.** Done 2026-12-07, without protection: add, mark done and remove items by touch, with undo; tap a device card to switch it. No passcode, so anyone on the home network can do the same (decision 6). Still to do: editing an item in place, and letting the assistant add items by voice.
 5. **Apple Calendar** as a second source, if approved in decision 5.
 6. **Chat front end** through the Hermes `family` profile. Done 2026-12-02 (read-only).
 7. **Voice.** Deployed 2026-12-02. To do:

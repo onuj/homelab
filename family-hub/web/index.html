@@ -167,6 +167,61 @@
   nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -8px; border-radius: 12px; }
   .badge { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); font-size: 12px; color: var(--muted); }
 
+  /* ---------- touch: things you can tap ---------- */
+  .row[data-id] { cursor: pointer; border-radius: 12px; touch-action: manipulation; }
+  .row[data-id]:active { background: color-mix(in srgb, var(--text) 7%, transparent); }
+  button.tick { appearance: none; background: none; padding: 0; cursor: pointer; position: relative; color: var(--accent); touch-action: manipulation; }
+  button.tick::after { content: ""; position: absolute; inset: -13px; }            /* a 44 px target around a small ring */
+  button.tick:active { background: var(--accent); }
+  .tile[role="button"] { cursor: pointer; touch-action: manipulation; transition: transform .12s ease; text-align: left; }
+  .tile[role="button"]:active { transform: scale(.96); }
+  .tile.busy { opacity: .6; }
+  .tile.day { flex: 1 1 110px; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .tile.day svg { width: 26px; height: 26px; }
+  .plus {
+    position: fixed; left: max(clamp(12px, 1.6vw, 24px), env(safe-area-inset-left));
+    bottom: calc(clamp(6px, 1vw, 16px) + env(safe-area-inset-bottom));
+    width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); box-shadow: var(--shadow);
+    display: grid; place-items: center; cursor: pointer; padding: 0; touch-action: manipulation;
+  }
+  .plus:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .veil { position: fixed; inset: 0; z-index: 3; background: rgba(0, 0, 0, .4); display: grid; place-items: center; padding: 16px; }
+  .modal {
+    width: min(540px, 100%); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 26px; padding: 22px;
+    display: flex; flex-direction: column; gap: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
+  }
+  .modal h3 { font-size: 1.35rem; letter-spacing: -.01em; text-wrap: balance; }
+  .modal p { color: var(--muted); line-height: 1.45; }
+  .modal label { display: flex; flex-direction: column; gap: 6px; font-size: .9rem; color: var(--muted); }
+  .modal input {
+    height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; min-width: 0;
+    background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); font: inherit; font-size: 16px;
+    -webkit-user-select: text; user-select: text;
+  }
+  .modal .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+  .seg button {
+    appearance: none; height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line); background: none;
+    color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation;
+  }
+  .seg button.on { background: var(--pick, var(--accent)); border-color: var(--pick, var(--accent)); color: #fff; font-weight: 600; }
+  .acts { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 4px; }
+  .acts button {
+    appearance: none; height: 48px; padding: 0 20px; border-radius: 24px; border: 0; font: inherit; font-weight: 600; cursor: pointer;
+    background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); touch-action: manipulation;
+  }
+  .acts .go { background: var(--accent); color: #fff; }
+  .acts .danger { color: #ff453a; margin-right: auto; }
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 4;
+    background: var(--text); color: var(--bg); border-radius: 24px; padding: 8px 8px 8px 18px; max-width: calc(100vw - 32px);
+    display: flex; gap: 12px; align-items: center; font-size: 1rem; box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+  }
+  .toast span { padding: 6px 10px 6px 0; }
+  .toast button { appearance: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: color-mix(in srgb, var(--bg) 20%, transparent); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+
   /* ---------- assistant ---------- */
   .fab {
     position: fixed; right: max(clamp(12px, 1.6vw, 24px), env(safe-area-inset-right));
@@ -242,6 +297,12 @@
 <main id="pages"></main>
 <nav id="dots" aria-label="Pages"></nav>
 <div class="badge" id="badge"></div>
+
+<button class="plus" id="plus" type="button" hidden aria-label="Add an event, homework or a project">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+<div class="veil" id="veil" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
 
 <button class="fab" id="fab" type="button" hidden aria-label="Ask the assistant"><span class="orb"></span></button>
 <section class="sheet" id="sheet" hidden aria-label="Assistant">
@@ -322,6 +383,7 @@ const SAMPLE = {
 };
 
 // ---------- helpers (all text goes in via textContent, never as HTML) ----------
+const $ = id => document.getElementById(id);
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -346,8 +408,15 @@ function greeting() {
 }
 function safeColor(c) { return /^#[0-9a-f]{6}$/i.test(c || "") ? c : "#0a84ff"; }
 
+function tappable(row, item) {      // a row that came from the hub can be opened; sample rows cannot
+  if (item.id == null || !UI.editing) return row;
+  row.dataset.id = item.id; row.tabIndex = 0; row.setAttribute("role", "button");
+  row.onclick = () => { if (Date.now() - UI.swiped > 400) openItem(item); };
+  row.onkeydown = e => { if (e.key === "Enter") openItem(item); };
+  return row;
+}
 function eventRow(ev, kids) {
-  const row = el("div", "row");
+  const row = tappable(el("div", "row"), Object.assign({ kind: "event" }, ev));
   row.append(el("div", "when", ev.allDay ? "All day" : timeOf(ev.start)));
   const what = el("div", "what");
   what.append(el("div", "title", ev.title));
@@ -405,7 +474,12 @@ function childPage(kid) {
   const grid = el("div", "grid three");
   const hw = card("Homework to finish");
   if (kid.homework && kid.homework.length) kid.homework.forEach(i => {
-    const r = el("div", "row"); r.append(el("span", "tick"));
+    const item = Object.assign({ kind: "homework", who: kid.id }, i), r = tappable(el("div", "row"), item);
+    if (r.dataset.id) {
+      const done = el("button", "tick"); done.type = "button"; done.setAttribute("aria-label", "Mark done: " + i.title);
+      done.onclick = e => { e.stopPropagation(); removeItem(item, "Marked done"); };
+      r.append(done);
+    } else r.append(el("span", "tick"));
     const w = el("div", "what"); w.append(el("div", "title", i.title)); r.append(w);
     r.append(el("span", "chip", dueLabel(i.due)));
     if (i.review) r.append(el("span", "chip review", "Check"));
@@ -414,7 +488,7 @@ function childPage(kid) {
 
   const pj = card("Projects due");
   if (kid.projects && kid.projects.length) kid.projects.forEach(i => {
-    const r = el("div", "row");
+    const r = tappable(el("div", "row"), Object.assign({ kind: "project", who: kid.id }, i));
     const w = el("div", "what"); w.append(el("div", "title", i.title));
     if (i.note) w.append(el("div", "meta", i.note));
     r.append(w, el("span", "chip", dueLabel(i.due)));
@@ -450,7 +524,7 @@ function show(i) {
   [...dotsEl.children].forEach((d, n) => { d.classList.toggle("on", n === current); d.setAttribute("aria-current", n === current ? "page" : "false"); });
   glow.style.setProperty("--accent", pages[current].dataset.accent);
   clearTimeout(rotateTimer);
-  if (!A.open) rotateTimer = setTimeout(() => show(current + 1), ROTATE_MS);   // hold the page while someone is asking
+  if (!A.open && !UI.open) rotateTimer = setTimeout(() => show(current + 1), ROTATE_MS);   // hold the page while someone is asking
 }
 function render(data) {
   const json = JSON.stringify(data);
@@ -458,6 +532,7 @@ function render(data) {
   lastJson = json;
   const kids = Array.isArray(data.children) ? data.children : [];
   const safe = { family: data.family || "", children: kids, events: Array.isArray(data.events) ? data.events : [] };
+  UI.kids = kids; UI.editing = data.editing === true; $("plus").hidden = !UI.editing;
   const pages = [familyPage(safe), ...kids.map(childPage)];
   pagesEl.replaceChildren(...pages);
   dotsEl.replaceChildren(...pages.map((p, n) => {
@@ -490,6 +565,87 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") show(current + 1);
   if (e.key === "ArrowLeft") show(current - 1);
 });
+
+// ---------- touch: open, remove and add items ----------
+const UI = { open: false, editing: false, kids: [], swiped: 0, week: false, toastTimer: null };
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(d.error || "that did not go through");
+  return d;
+}
+function toast(text, undo) {
+  const box = $("toast"); clearTimeout(UI.toastTimer);
+  box.replaceChildren(el("span", null, text));
+  if (undo) { const b = el("button", null, "Undo"); b.type = "button"; b.onclick = () => { box.hidden = true; undo(); }; box.append(b); }
+  box.hidden = false; UI.toastTimer = setTimeout(() => { box.hidden = true; }, undo ? 7000 : 3000);
+}
+function openModal(...nodes) {
+  const m = el("div", "modal"); m.setAttribute("role", "dialog"); m.append(...nodes);
+  $("veil").replaceChildren(m); $("veil").hidden = false; UI.open = true; clearTimeout(rotateTimer);
+}
+function closeModal() { $("veil").hidden = true; $("veil").replaceChildren(); UI.open = false; show(current); }
+$("veil").addEventListener("pointerdown", e => { if (e.target === $("veil")) closeModal(); });
+function btn(label, cls, fn) { const b = el("button", cls, label); b.type = "button"; b.onclick = fn; return b; }
+async function removeItem(item, said) {
+  try {
+    await post("api/items/dismiss", { id: item.id }); await refresh();
+    toast(said, async () => { try { await post("api/items/dismiss", { id: item.id, undo: true }); await refresh(); } catch (e) { toast(e.message); } });
+  } catch (e) { toast(e.message); }
+}
+function openItem(item) {
+  const when = item.kind === "event"
+    ? weekday(item.start) + (item.allDay ? ", all day" : ", " + timeOf(item.start))
+    : "Due " + weekday(item.due);
+  const kid = UI.kids.find(k => k.id === item.who);
+  const facts = [item.kind === "event" ? "Event" : item.kind === "homework" ? "Homework" : "Project", kid ? kid.name : "", item.where, item.source ? "From: " + item.source : ""].filter(Boolean).join(" \u00b7 ");
+  const acts = el("div", "acts");
+  acts.append(btn("Remove", "danger", () => { closeModal(); removeItem(item, "Removed"); }));
+  if (item.kind === "homework") acts.append(btn("Done", null, () => { closeModal(); removeItem(item, "Marked done"); }));
+  acts.append(btn("Close", "go", closeModal));
+  openModal(el("h3", null, item.title), el("p", null, when), ...(item.note ? [el("p", null, item.note)] : []), el("p", null, facts), acts);
+}
+function openAdd() {
+  const onKid = current > 0 ? UI.kids[current - 1] : null;
+  const pick = { kind: onKid ? "homework" : "event", child: onKid ? onKid.id : "family" };
+  const seg = (options, key, redraw) => {
+    const box = el("div", "seg");
+    options.forEach(([value, label, color]) => {
+      const b = btn(label, pick[key] === value ? "on" : "", () => { pick[key] = value; [...box.children].forEach(x => x.classList.toggle("on", x === b)); if (redraw) redraw(); });
+      if (color) b.style.setProperty("--pick", safeColor(color));
+      box.append(b);
+    });
+    return box;
+  };
+  const field = (label, type, value) => { const l = el("label", null, label), i = el("input"); i.type = type; if (value) i.value = value; i.autocomplete = "off"; l.append(i); return [l, i]; };
+  const today = new Date(); today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+  const [titleL, title] = field("What", "text"); title.maxLength = 200; title.enterKeyHint = "done";
+  const [dateL, date] = field("Date", "date", today.toISOString().slice(0, 10));
+  const [timeL, time] = field("Time (optional)", "time");
+  const [noteL, note] = field("Note (optional)", "text"); note.maxLength = 300;
+  const labels = () => { dateL.firstChild.textContent = pick.kind === "event" ? "Date" : "Due"; timeL.hidden = pick.kind !== "event"; };
+  const two = el("div", "two"); two.append(dateL, timeL);
+  const form = el("form"); form.style.display = "contents";
+  const acts = el("div", "acts"); const add = el("button", "go", "Add"); add.type = "submit"; acts.append(btn("Cancel", null, closeModal), add);
+  form.append(el("h3", null, "Add to the dashboard"),
+              seg([["event", "Event"], ["homework", "Homework"], ["project", "Project"]], "kind", labels),
+              seg([["family", "Family"], ...UI.kids.map(k => [k.id, k.name, k.accent])], "child"),
+              titleL, two, noteL, acts);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!title.value.trim()) return title.focus();
+    add.disabled = true;
+    try {
+      const made = await post("api/items/add", { kind: pick.kind, child: pick.child, title: title.value, date: date.value, time: time.value, note: note.value });
+      closeModal(); await refresh();
+      const far = pick.kind === "event" && dayDiff(date.value + "T12:00:00") > 14;
+      toast(far ? "Added. It appears two weeks before the day." : "Added",
+            async () => { try { await post("api/items/dismiss", { id: made.id }); await refresh(); } catch (x) { toast(x.message); } });
+    } catch (x) { add.disabled = false; toast(x.message); }
+  };
+  labels(); openModal(form);
+}
+$("plus").onclick = openAdd;
 
 // ---------- home cards: weather and devices from Home Assistant ----------
 let HOME = null;
@@ -525,10 +681,33 @@ function weatherTile(w) {
   if (more) txt.append(el("div", "meta", more));
   const next = (w.days || []).find(d => dayDiff(d.date + "T12:00:00") === 1);
   if (next && next.high != null) txt.append(el("div", "meta", "Tomorrow: " + cap(next.condition) + " \u00b7 " + deg(next.high) + (next.low != null ? " / " + deg(next.low) : "")));
-  t.append(txt); return t;
+  t.append(txt);
+  if ((w.days || []).length > 1) {
+    t.setAttribute("role", "button"); t.tabIndex = 0; t.setAttribute("aria-label", "Weather. Tap for the coming days");
+    t.onclick = () => { UI.week = !UI.week; renderHome(); };
+  }
+  return t;
+}
+function dayTile(d) {
+  const t = el("div", "tile day");
+  t.append(el("div", "meta", dayDiff(d.date + "T12:00:00") === 1 ? "Tomorrow" : d.name), icon(skyIcon(d.condition)),
+           el("div", "name", (d.high != null ? deg(d.high) : "") + (d.low != null ? " / " + deg(d.low) : "")),
+           el("div", "meta", d.rain ? "Rain " + d.rain : cap(d.condition)));
+  return t;
+}
+async function toggleDevice(d, tile) {
+  if (tile.classList.contains("busy")) return;
+  tile.classList.add("busy");
+  try { await post("api/home/toggle", { id: d.id }); toast(d.label + (d.on ? " off" : " on")); }
+  catch (e) { toast(d.label + ": " + e.message); }
+  await refreshHome(); setTimeout(refreshHome, 3000);      // some devices take a few seconds to report
 }
 function deviceTile(d) {
   const t = el("div", "tile"), txt = el("div", "txt");
+  if (HOME.control && d.on != null) {
+    t.setAttribute("role", "button"); t.tabIndex = 0; t.setAttribute("aria-label", d.label + ", " + (d.on ? "on" : "off") + ". Tap to switch");
+    t.onclick = () => toggleDevice(d, t);
+  }
   t.append(el("span", "lamp " + (d.on == null ? "unk" : d.on ? "on" : "off")));
   const what = d.on == null ? "No answer" : !d.on ? "Off" : d.detail ? cap(d.state) + ": " + d.detail : d.state === "idle" ? "On" : cap(d.state);
   txt.append(el("div", "name", d.label), el("div", "meta", what));
@@ -536,13 +715,14 @@ function deviceTile(d) {
 }
 function renderHome() {
   const dead = !HOME || (!HOME.weather && HOME.devices.every(d => d.on == null));      // nothing answered: show nothing
-  const tiles = () => dead ? [] : [HOME.weather ? weatherTile(HOME.weather) : null, ...HOME.devices.map(deviceTile)].filter(Boolean);
+  const week = () => UI.week && HOME.weather ? HOME.weather.days.filter(d => dayDiff(d.date + "T12:00:00") >= 1).slice(0, 5).map(dayTile) : [];
+  const tiles = () => dead ? [] : [HOME.weather ? weatherTile(HOME.weather) : null, ...HOME.devices.map(deviceTile), ...week()].filter(Boolean);
   document.querySelectorAll("[data-home]").forEach(box => box.replaceChildren(...tiles()));
 }
 async function refreshHome() {
   try {
     const r = await fetch("api/home", { cache: "no-store" }), d = r.ok ? await r.json() : null;
-    HOME = d && d.enabled ? d.home : null;
+    HOME = d && d.enabled && d.home ? Object.assign(d.home, { control: !!d.control }) : null;
   } catch (e) { HOME = null; }
   renderHome();
 }
@@ -554,7 +734,7 @@ pagesEl.addEventListener("pointerdown", e => { swipe = { x: e.clientX, y: e.clie
 pagesEl.addEventListener("pointerup", e => {
   if (!swipe || swipe.id !== e.pointerId) return;
   const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
-  if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) show(current + (dx < 0 ? 1 : -1));
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { UI.swiped = Date.now(); show(current + (dx < 0 ? 1 : -1)); }
 });
 pagesEl.addEventListener("pointercancel", () => { swipe = null; });
 async function stayAwake() {     // only works on the HTTPS address; otherwise set the tablet's own screen timeout
@@ -568,7 +748,6 @@ stayAwake();
 // the hub, which has it transcribed and checks whether it began with the wake phrase.
 const A = { name: "", wake: "", voice: false, voices: [], playing: null, out: null, open: false, want: false, history: [], state: "idle", busy: false, speaking: false,
             ctx: null, stream: null, pre: [], seg: null, segAwake: false, floor: .004, hot: 0, quiet: 0, awakeUntil: 0, idleTimer: null };
-const $ = id => document.getElementById(id);
 const canHear = () => A.voice && window.isSecureContext && navigator.mediaDevices && window.AudioWorkletNode;
 const awake = () => Date.now() < A.awakeUntil;
 
