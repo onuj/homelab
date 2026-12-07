@@ -69,10 +69,11 @@
   .grid { display: grid; gap: clamp(14px, 1.8vw, 28px); flex: 1 0 auto; }
   .grid.two { grid-template-columns: 1fr 1fr; }
   .grid.three { grid-template-columns: 1fr 1fr 1.15fr; }
-  @media (max-width: 900px) { .grid.two, .grid.three { grid-template-columns: 1fr; } }
+  .grid.four { grid-template-columns: 1fr 1fr 1fr 1.25fr; }
+  @media (max-width: 900px) { .grid.two, .grid.three, .grid.four { grid-template-columns: 1fr; } }
   /* a 10 to 11 inch tablet held upright (about 750 to 830 px wide): homework and projects side by side */
   @media (min-width: 600px) and (max-width: 900px) {
-    .grid.three { grid-template-columns: 1fr 1fr; }
+    .grid.three, .grid.four { grid-template-columns: 1fr 1fr; }
     .grid.three > :last-child { grid-column: 1 / -1; }
     .grid { flex: 0 0 auto; }
   }
@@ -141,6 +142,7 @@
     .clock { font-size: clamp(1.4rem, 2.6vw, 2.3rem); }
     .grid { gap: 14px; }
     .grid.three { grid-template-columns: 1fr 1fr 1.5fr; }
+    .grid.four { grid-template-columns: 1fr 1fr 1fr 1.35fr; }
     .card { padding: 16px 20px; border-radius: 20px; }
     .card h2 { margin-bottom: 8px; }
     .row { padding: 8px 0; }
@@ -173,6 +175,26 @@
   button.tick { appearance: none; background: none; padding: 0; cursor: pointer; position: relative; color: var(--accent); touch-action: manipulation; }
   button.tick::after { content: ""; position: absolute; inset: -13px; }            /* a 44 px target around a small ring */
   button.tick:active { background: var(--accent); }
+  /* chores: a ring per chore, filled when done; the weekly sheet is a grid of the same rings */
+  .tick.on { background: var(--accent); }
+  .title.done { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+  .link {
+    appearance: none; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600;
+    font-size: clamp(.85rem, 1vw, 1rem); padding: 10px 0 0; margin-top: auto; min-height: 44px; text-align: left; cursor: pointer; touch-action: manipulation;
+  }
+  .modal.wide { width: min(700px, 100%); }
+  .chart { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 40px) 36px; gap: 8px 4px; align-items: center; }
+  .chart .dayh { text-align: center; font-size: .8rem; font-weight: 600; color: var(--muted); }
+  .chart .dayh.now { color: var(--accent); }
+  .chart .name { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--accent); background: none; padding: 0; justify-self: center; cursor: pointer; touch-action: manipulation; }
+  .cell.on { background: var(--accent); }
+  .cell:disabled { opacity: .28; cursor: default; }
+  .cell.off { border: 0; color: var(--muted); display: grid; place-items: center; cursor: default; }
+  .chart .gone { appearance: none; border: 0; background: none; color: var(--muted); font-size: 1.3rem; width: 36px; height: 36px; cursor: pointer; }
+  .seg.days button { width: 42px; padding: 0; }
+  .modal .addrow { display: flex; gap: 8px; }
+  .modal .addrow input { flex: 1; }
   .tile[role="button"] { cursor: pointer; touch-action: manipulation; transition: transform .12s ease; text-align: left; }
   .tile[role="button"]:active { transform: scale(.96); }
   .tile.busy { opacity: .6; }
@@ -471,7 +493,7 @@ function childPage(kid) {
   page.style.setProperty("--accent", safeColor(kid.accent));
   page.append(header(kid.name + "'s dashboard", kid.detail));
 
-  const grid = el("div", "grid three");
+  const grid = el("div", "grid four");
   const hw = card("Homework to finish");
   if (kid.homework && kid.homework.length) kid.homework.forEach(i => {
     const item = Object.assign({ kind: "homework", who: kid.id }, i), r = tappable(el("div", "row"), item);
@@ -500,7 +522,7 @@ function childPage(kid) {
     ln.append(el("p", "prose", kid.learned.text));
     if (kid.learned.source) ln.append(el("div", "source", "From: " + kid.learned.source));
   } else ln.append(el("p", "empty", "No update from school yet this week."));
-  grid.append(hw, pj, ln); page.append(grid);
+  grid.append(hw, pj, choreCard(kid), ln); page.append(grid);
 
   if (kid.ahead) {
     const a = card("Looking ahead"); a.style.flex = "0 0 auto";
@@ -532,7 +554,7 @@ function render(data) {
   lastJson = json;
   const kids = Array.isArray(data.children) ? data.children : [];
   const safe = { family: data.family || "", children: kids, events: Array.isArray(data.events) ? data.events : [] };
-  UI.kids = kids; UI.editing = data.editing === true; $("plus").hidden = !UI.editing;
+  UI.kids = kids; UI.weekStart = data.weekStart || ""; UI.editing = data.editing === true; $("plus").hidden = !UI.editing;
   const pages = [familyPage(safe), ...kids.map(childPage)];
   pagesEl.replaceChildren(...pages);
   dotsEl.replaceChildren(...pages.map((p, n) => {
@@ -604,6 +626,76 @@ function openItem(item) {
   if (item.kind === "homework") acts.append(btn("Done", null, () => { closeModal(); removeItem(item, "Marked done"); }));
   acts.append(btn("Close", "go", closeModal));
   openModal(el("h3", null, item.title), el("p", null, when), ...(item.note ? [el("p", null, item.note)] : []), el("p", null, facts), acts);
+}
+// ---------- chores ----------
+const DAYS = ["M", "T", "W", "T", "F", "S", "S"];
+function todayIndex() {            // which day of the hub's week today is: 0 Monday to 6 Sunday, or -1 if the data is from another week
+  if (!UI.weekStart) return -1;
+  const n = -dayDiff(UI.weekStart + "T12:00:00"); return n >= 0 && n <= 6 ? n : -1;
+}
+function weekDate(n) {
+  const d = new Date(UI.weekStart + "T12:00:00"); d.setDate(d.getDate() + n);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+async function markChore(id, n, done, reopen) {
+  try { await post("api/chores/mark", { id, date: weekDate(n), done }); await refresh(); if (reopen) openChores(reopen); }
+  catch (e) { toast(e.message); }
+}
+function choreCard(kid) {
+  const c = card("Chores"), all = kid.chores || [], t = todayIndex();
+  const due = t < 0 ? [] : all.filter(x => x.week[t] != null);
+  if (due.length) c.querySelector("h2").textContent = "Chores \u00b7 " + due.filter(x => x.week[t]).length + " of " + due.length;
+  due.forEach(ch => {
+    const r = el("div", "row"), done = !!ch.week[t];
+    if (UI.editing) {
+      const b = el("button", "tick" + (done ? " on" : "")); b.type = "button";
+      b.setAttribute("aria-label", (done ? "Done: " : "Not done: ") + ch.title); b.setAttribute("aria-pressed", done);
+      b.onclick = () => markChore(ch.id, t, !done); r.append(b);
+    } else r.append(el("span", "tick" + (done ? " on" : "")));
+    const w = el("div", "what"); w.append(el("div", "title" + (done ? " done" : ""), ch.title)); r.append(w);
+    c.append(r);
+  });
+  if (!due.length) c.append(el("p", "empty", all.length ? "No chores today." : "No chores yet."));
+  if (UI.editing) { const b = btn(all.length ? "This week and changes" : "Add chores", "link", () => openChores(kid.id)); c.append(b); }
+  return c;
+}
+function openChores(kidId) {
+  const kid = UI.kids.find(k => k.id === kidId); if (!kid) return closeModal();
+  const t = todayIndex(), chart = el("div", "chart");
+  chart.append(el("div"), ...DAYS.map((d, n) => el("div", "dayh" + (n === t ? " now" : ""), d)), el("div"));
+  (kid.chores || []).forEach(ch => {
+    chart.append(el("div", "name", ch.title));
+    ch.week.forEach((v, n) => {
+      if (v == null) return chart.append(el("div", "cell off", "\u2013"));
+      const b = el("button", "cell" + (v ? " on" : "")); b.type = "button"; b.disabled = t < 0 || n > t;
+      b.setAttribute("aria-label", ch.title + ", " + ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][n] + (v ? ", done" : ", not done"));
+      b.onclick = () => markChore(ch.id, n, !v, kidId); chart.append(b);
+    });
+    const x = btn("\u00d7", "gone", async () => {
+      try {
+        await post("api/chores/remove", { id: ch.id }); await refresh(); openChores(kidId);
+        toast("Removed " + ch.title, async () => { try { await post("api/chores/remove", { id: ch.id, undo: true }); await refresh(); if (UI.open) openChores(kidId); } catch (e) { toast(e.message); } });
+      } catch (e) { toast(e.message); }
+    });
+    x.setAttribute("aria-label", "Remove " + ch.title); chart.append(x);
+  });
+  const name = el("input"); name.type = "text"; name.placeholder = "New chore, for example: Feed the cat"; name.maxLength = 80; name.autocomplete = "off"; name.setAttribute("aria-label", "New chore");
+  const days = el("div", "seg days"), on = [true, true, true, true, true, true, true];
+  DAYS.forEach((d, n) => { const b = btn(d, "on", () => { on[n] = !on[n]; b.classList.toggle("on", on[n]); }); days.append(b); });
+  const form = el("form"); form.style.display = "contents";
+  const addrow = el("div", "addrow"), add = el("button", "go", "Add"); add.type = "submit";
+  add.style.cssText = "appearance:none;border:0;height:48px;padding:0 20px;border-radius:24px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer";
+  addrow.append(name, add); form.append(addrow, days);
+  form.onsubmit = async e => {
+    e.preventDefault(); if (!name.value.trim()) return name.focus();
+    try { await post("api/chores/add", { child: kidId, title: name.value, days: on.map((v, n) => v ? n : "").join("") }); await refresh(); openChores(kidId); }
+    catch (x) { toast(x.message); }
+  };
+  const acts = el("div", "acts"); acts.append(btn("Done", "go", closeModal));
+  openModal(el("h3", null, kid.name + "\u2019s chores"),
+            ...((kid.chores || []).length ? [chart] : [el("p", null, "No chores yet. Add the first one below.")]),
+            el("p", null, "Tap a ring to tick a day. Days ahead can\u2019t be ticked yet."), form, acts);
+  const m = $("veil").firstChild; m.classList.add("wide"); m.style.setProperty("--accent", safeColor(kid.accent));
 }
 function openAdd() {
   const onKid = current > 0 ? UI.kids[current - 1] : null;

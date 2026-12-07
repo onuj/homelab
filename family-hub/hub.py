@@ -60,6 +60,10 @@ CREATE TABLE IF NOT EXISTS items(
 CREATE TABLE IF NOT EXISTS summaries(
   child TEXT PRIMARY KEY, now TEXT, next TEXT, help TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS chores(
+  id INTEGER PRIMARY KEY, child TEXT, title TEXT, days TEXT DEFAULT '0123456',
+  active INTEGER DEFAULT 1, created TEXT);
+CREATE TABLE IF NOT EXISTS chore_done(chore_id INTEGER, date TEXT, PRIMARY KEY(chore_id, date));
 """
 
 
@@ -420,12 +424,22 @@ def build(conn, cfg, out_dir=None):
             (kid["id"], (today - dt.timedelta(days=8)).isoformat())).fetchone()
         learned = ({"text": learned_row["note"], "source": _source(conn, learned_row["email_id"])}
                    if learned_row else None)
+        monday = today - dt.timedelta(days=today.weekday())
+        week = [(monday + dt.timedelta(days=n)).isoformat() for n in range(7)]
+        ticked = {(r["chore_id"], r["date"]) for r in conn.execute(
+            "SELECT chore_id, date FROM chore_done WHERE date>=? AND date<=?", (week[0], week[6]))}
+        # each chore's week, Monday first: 1 done, 0 not done, None not a day for this chore
+        chores = [{"id": r["id"], "title": r["title"],
+                   "week": [(1 if (r["id"], day) in ticked else 0) if str(n) in (r["days"] or "") else None
+                            for n, day in enumerate(week)]}
+                  for r in conn.execute("SELECT * FROM chores WHERE child=? AND active=1 ORDER BY id", (kid["id"],))]
         s = conn.execute("SELECT * FROM summaries WHERE child=?", (kid["id"],)).fetchone()
         ahead = {"now": s["now"], "next": s["next"], "help": s["help"]} if s else None
         children.append({"id": kid["id"], "name": kid["name"], "detail": kid.get("detail", ""),
                          "accent": kid.get("accent", "#0a84ff"), "homework": homework,
-                         "projects": projects, "learned": learned, "ahead": ahead})
+                         "projects": projects, "learned": learned, "ahead": ahead, "chores": chores})
     data = {"family": cfg.get("family", ""), "children": children, "events": events,
+            "weekStart": (today - dt.timedelta(days=today.weekday())).isoformat(),
             "editing": cfg.get("editing", True) is not False,     # the page may add and remove items
             "updated": dt.datetime.now().isoformat(timespec="seconds")}
     api = out_dir or API_DIR
@@ -775,6 +789,30 @@ def add_item(conn, cfg, data):
     return cur.lastrowid
 
 
+def edit_chore(conn, cfg, path, data):
+    """Add a chore, take one away (or bring it back), or tick one for a day."""
+    if path == "/api/chores/add":
+        title = _clean(data.get("title"), 80)
+        days = "".join(sorted(set(re.sub(r"[^0-6]", "", str(data.get("days", "0123456")))))) or "0123456"
+        if not title or data.get("child") not in [k["id"] for k in cfg["children"]]:
+            raise ValueError("a chore needs a name and a child")
+        cur = conn.execute("INSERT INTO chores(child,title,days,created) VALUES(?,?,?,?)",
+                           (data["child"], title, days, dt.datetime.now().isoformat(timespec="seconds")))
+        return {"ok": True, "id": cur.lastrowid}
+    chore = int(data.get("id"))
+    if path == "/api/chores/remove":
+        conn.execute("UPDATE chores SET active=? WHERE id=?", (1 if data.get("undo") else 0, chore))
+        return {"ok": True}
+    day = _valid_date(str(data.get("date", "")))             # tick or untick one day
+    if not day or day > dt.date.today() or day < dt.date.today() - dt.timedelta(days=14):
+        raise ValueError("only today and the last two weeks can be ticked")
+    if data.get("done"):
+        conn.execute("INSERT OR IGNORE INTO chore_done(chore_id,date) VALUES(?,?)", (chore, day.isoformat()))
+    else:
+        conn.execute("DELETE FROM chore_done WHERE chore_id=? AND date=?", (chore, day.isoformat()))
+    return {"ok": True}
+
+
 def toggle_device(env, cfg, entity):
     """Flip one listed device. Returns the action taken."""
     if not (ha_cfg(cfg) or {}).get("control") or entity not in ha_devices(cfg):
@@ -867,7 +905,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path, _, query = self.path.partition("?")
         a = assistant_cfg(self.cfg)
-        edits = ("/api/items/add", "/api/items/dismiss", "/api/home/toggle")
+        edits = ("/api/items/add", "/api/items/dismiss", "/api/home/toggle",
+                 "/api/chores/add", "/api/chores/remove", "/api/chores/mark")
         if not ((path in ("/api/ask", "/api/listen", "/api/speak") and a) or path in edits):
             return self._send(404, "text/plain", b"not found")
         origin = self.headers.get("Origin")
@@ -925,7 +964,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True, "action": toggle_device(self.env, self.cfg, str(data.get("id")))})
             conn = connect()
             try:
-                if path == "/api/items/add":
+                if path.startswith("/api/chores/"):
+                    out = edit_chore(conn, self.cfg, path, data)
+                    conn.commit()
+                elif path == "/api/items/add":
                     out = {"ok": True, "id": add_item(conn, self.cfg, data)}
                 else:                                   # dismiss, or bring back with "undo"
                     conn.execute("UPDATE items SET dismissed=? WHERE id=?",
