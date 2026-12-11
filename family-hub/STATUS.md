@@ -134,6 +134,6 @@ Started 2026-12-02. Home Assistant 2026.11.3 runs in Docker on the halo (host ne
 | Forecast | The assistant gets the next five days, so "what is the weather tomorrow?" and "will it rain this weekend?" work (checked on real data 2026-12-02). The weather card shows tomorrow |
 | Proxy headers | Home Assistant refused requests arriving through Caddy until the forwarded headers were stripped on that route |
 | Cluster | `HA_API_KEY` is in `hub-secrets`; `config.json` lists `weather.home`, the Apple TV, the Wemo switch and the Nest Hub, with control on |
-| Stale Nest Hub entry | Home Assistant lists two Nest Hubs but only one exists (192.0.2.210, entity `media_player.nest_hub`). `media_player.living_room_display` is a leftover from before the hub got a new identity; it is not on the dashboard and can be deleted in Home Assistant |
+| Stale Nest Hub entry | Home Assistant lists two Nest Hubs but only one exists. The other entry is a leftover from before the hub got a new identity; it is not on the dashboard and can be deleted in Home Assistant |
 
 Next: try on/off by voice on the real Apple TV and Wemo switch; reserve both devices' addresses in the router. Later: a Nest thermostat (needs Google's paid Device Access setup, or Matter if the model supports it), shopping list card, where Home Assistant should live (decision 2), and HTTPS for its own page.
