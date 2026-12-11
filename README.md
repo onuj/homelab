@@ -1,8 +1,8 @@
 # homelab
 
 A home lab run as a small production environment: a Kubernetes cluster, a local
-LLM inference server, and the applications that run on them. Everything here is
-in daily use at home.
+LLM inference server, and the applications that run on them. Everything here runs
+on hardware at home.
 
 ## What is in here
 
